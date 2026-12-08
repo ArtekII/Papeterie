@@ -5,7 +5,7 @@
 {% block body %}
 <div class="card">
     <h1>Clients</h1>
-    <p class="muted">{{ total }} client(s)</p>
+    <p class="muted">{{ total }} client(s) · <a href="{{ base_url }}clients/nouveau">Nouveau client</a></p>
 
     {% if clients is empty %}
         <p>Aucun client pour le moment.</p>

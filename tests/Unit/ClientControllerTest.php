@@ -110,4 +110,125 @@ class ClientControllerTest extends TestCase
         $controller = new ClientController($app, $db);
         $controller->show(999);
     }
+
+    public function testCreateRendersEmptyForm(): void
+    {
+        $app = $this->getMockBuilder(Engine::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['render'])
+            ->getMock();
+
+        $app->expects($this->once())
+            ->method('render')
+            ->with(
+                'clients/form',
+                $this->callback(static function (array $data): bool {
+                    return ($data['mode'] ?? '') === 'create'
+                        && ($data['client']['name'] ?? null) === ''
+                        && ($data['errors'] ?? null) === [];
+                })
+            );
+
+        $db = $this->getMockBuilder(SimplePdo::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+
+        $controller = new ClientController($app, $db);
+        $controller->create();
+    }
+
+    public function testStoreInvalidRendersErrors(): void
+    {
+        $request = new class {
+            /** @var object */
+            public $data;
+            public function __construct()
+            {
+                $this->data = (object) ['name' => '', 'email' => 'bad', 'phone' => '', 'address' => ''];
+            }
+        };
+
+        $response = $this->getMockBuilder(\flight\net\Response::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['status'])
+            ->getMock();
+        $response->expects($this->once())->method('status')->with(422)->willReturnSelf();
+
+        $app = $this->getMockBuilder(Engine::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['render', 'request', 'response'])
+            ->getMock();
+
+        $app->method('request')->willReturn($request);
+        $app->method('response')->willReturn($response);
+        $app->expects($this->once())
+            ->method('render')
+            ->with(
+                'clients/form',
+                $this->callback(static function (array $data): bool {
+                    return ($data['mode'] ?? '') === 'create'
+                        && isset($data['errors']['name'])
+                        && isset($data['errors']['email'])
+                        && ($data['client']['email'] ?? '') === 'bad';
+                })
+            );
+
+        $db = $this->getMockBuilder(SimplePdo::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['insert', 'fetchRow'])
+            ->getMock();
+        $db->expects($this->never())->method('insert');
+
+        $controller = new ClientController($app, $db);
+        $controller->store();
+    }
+
+    public function testStoreValidInsertsAndRedirects(): void
+    {
+        $request = new class {
+            /** @var object */
+            public $data;
+            public function __construct()
+            {
+                $this->data = (object) [
+                    'name' => 'Nouveau Client',
+                    'email' => 'nouveau@example.com',
+                    'phone' => '0340000000',
+                    'address' => 'Tana',
+                ];
+            }
+        };
+
+        $app = $this->getMockBuilder(Engine::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['redirect', 'request'])
+            ->onlyMethods(['get'])
+            ->getMock();
+
+        $app->method('request')->willReturn($request);
+        $app->method('get')->with('flight.base_url')->willReturn('/');
+        $app->expects($this->once())->method('redirect')->with('/clients');
+
+        $db = $this->getMockBuilder(SimplePdo::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['insert', 'fetchRow'])
+            ->getMock();
+        $db->method('fetchRow')->willReturn(null);
+        $db->expects($this->once())
+            ->method('insert')
+            ->with(
+                'clients',
+                $this->callback(static function (array $data): bool {
+                    return $data['name'] === 'Nouveau Client'
+                        && $data['email'] === 'nouveau@example.com'
+                        && $data['phone'] === '0340000000'
+                        && $data['address'] === 'Tana'
+                        && isset($data['created_at'], $data['updated_at']);
+                })
+            )
+            ->willReturn('13');
+
+        $controller = new ClientController($app, $db);
+        $controller->store();
+    }
 }
