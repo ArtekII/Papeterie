@@ -23,7 +23,9 @@
                 {% for client in clients %}
                     <tr>
                         <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.id }}</td>
-                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.name }}</td>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">
+                            <a href="{{ base_url }}clients/{{ client.id }}">{{ client.name }}</a>
+                        </td>
                         <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.email ?? '-' }}</td>
                         <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.phone ?? '-' }}</td>
                     </tr>

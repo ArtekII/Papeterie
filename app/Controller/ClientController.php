@@ -56,4 +56,24 @@ class ClientController
             'total' => $total,
         ]);
     }
+
+    /**
+     * @param string|int $id
+     */
+    public function show($id): void
+    {
+        $client = $this->db->fetchRow(
+            'SELECT * FROM clients WHERE id = ? AND deleted_at IS NULL',
+            [(int) $id]
+        );
+
+        if ($client === null) {
+            $this->app->halt(404, 'Client introuvable');
+            return;
+        }
+
+        $this->app->render('clients/show', [
+            'client' => $client,
+        ]);
+    }
 }

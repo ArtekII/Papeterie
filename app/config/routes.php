@@ -21,4 +21,5 @@ $router->group('', function (Router $router) {
     $router->get('/hello/@name', [HomeController::class, 'hello']);
 
     $router->get('/clients', [ClientController::class, 'index']);
+    $router->get('/clients/@id:[0-9]+', [ClientController::class, 'show']);
 }, [SecurityHeadersMiddleware::class]);

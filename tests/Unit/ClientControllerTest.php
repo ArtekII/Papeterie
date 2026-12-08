@@ -52,4 +52,62 @@ class ClientControllerTest extends TestCase
         $controller = new ClientController($app, $db);
         $controller->index();
     }
+
+    public function testShowRendersClient(): void
+    {
+        $app = $this->getMockBuilder(Engine::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['render', 'halt'])
+            ->getMock();
+
+        $app->expects($this->never())->method('halt');
+        $app->expects($this->once())
+            ->method('render')
+            ->with(
+                'clients/show',
+                $this->callback(static function (array $data): bool {
+                    return isset($data['client'])
+                        && $data['client']['id'] === 1
+                        && $data['client']['name'] === 'Rakoto Andry';
+                })
+            );
+
+        $db = $this->getMockBuilder(SimplePdo::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['fetchRow'])
+            ->getMock();
+        $db->method('fetchRow')->willReturn(new Collection([
+            'id' => 1,
+            'name' => 'Rakoto Andry',
+            'email' => 'rakoto@example.com',
+            'phone' => '033',
+            'address' => 'Antananarivo',
+            'created_at' => '2026-12-08 00:00:00',
+        ]));
+
+        $controller = new ClientController($app, $db);
+        $controller->show(1);
+    }
+
+    public function testShowReturns404WhenMissing(): void
+    {
+        $app = $this->getMockBuilder(Engine::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['render', 'halt'])
+            ->getMock();
+
+        $app->expects($this->never())->method('render');
+        $app->expects($this->once())
+            ->method('halt')
+            ->with(404, 'Client introuvable');
+
+        $db = $this->getMockBuilder(SimplePdo::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['fetchRow'])
+            ->getMock();
+        $db->method('fetchRow')->willReturn(null);
+
+        $controller = new ClientController($app, $db);
+        $controller->show(999);
+    }
 }
