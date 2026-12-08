@@ -126,13 +126,13 @@ L'application envoie une reponse au navigateur
 
 - [X] Attributs, types, clés et contraintes définis pour chaque entité
 - [X] Schéma du modèle dessiné (image ou fichier ajouté au dépôt) -> fait avec https://dbdiagram.io/d
-- [ ] Fichier `schema.sql` écrit
-- [ ] Fichier `seed.sql` avec des données de démonstration
-- [ ] Base SQLite créée à partir des scripts
-- [ ] Connexion PDO fonctionnelle
+- [X] Fichier `schema.sql` écrit
+- [X] Fichier `seed.sql` avec des données de démonstration
+- [X] Base SQLite créée à partir des scripts
+- [X] Connexion PDO fonctionnelle
 
 **Entités retenues et choix importants (clés, contraintes, suppression logique ou non) :**
-
+users, client, categories, products, orders
 …
 
 **Difficultés rencontrées :** …
