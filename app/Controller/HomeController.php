@@ -37,4 +37,11 @@ class HomeController
             'debug' => $this->config->isDebug(),
         ]);
     }
+
+    public function hello(string $name): void
+    {
+        $this->app->render('hello', [
+            'name' => $name,
+        ]);
+    }
 }
