@@ -6,37 +6,43 @@
  * @var \flight\net\Router $router
  * @var \flight\Engine $app
  * @var \App\Utils\Config $config
+ * @var \Dice\Dice $container
  */
 
 use App\Controller\ClientController;
 use App\Controller\HomeController;
 use App\Controller\AuthController;
 use App\Middleware\AuthMiddleware;
+use App\Middleware\CsrfMiddleware;
+use App\Middleware\PermissionMiddleware;
 use App\Middleware\SecurityHeadersMiddleware;
 use flight\net\Router;
 
-$router->group('', function (Router $router) {
-    $router->get('/connexion', [AuthController::class, 'showLogin']);
-    $router->post('/connexion', [AuthController::class, 'login']);
-    $router->group('', function (Router $router) {
-        $router->get('/compte', [AuthController::class, 'account']);
-        $router->post('/deconnexion', [AuthController::class, 'logout']);
-    }, [AuthMiddleware::class]);
+/** @var PermissionMiddleware $guard */
+$guard = $container->create(PermissionMiddleware::class);
 
-    $router->get('/inscription', [AuthController::class, 'showRegister']);
-    $router->post('/inscription', [AuthController::class, 'register']);
-    $router->get('/inscription/terminee', [AuthController::class, 'registered']);
+$router->group('', function (Router $router) use ($guard) {
+    $router->get('/connexion', [AuthController::class, 'showLogin'])->addMiddleware($guard->requiring('auth.login'));
+    $router->post('/connexion', [AuthController::class, 'login'])->addMiddleware($guard->requiring('auth.login'));
+    $router->group('', function (Router $router) use ($guard) {
+        $router->get('/compte', [AuthController::class, 'account']);
+        $router->post('/deconnexion', [AuthController::class, 'logout'])->addMiddleware($guard->requiring('auth.logout'));
+
+        $router->get('/clients', [ClientController::class, 'index'])->addMiddleware($guard->requiring('clients.view'));
+        $router->get('/clients/nouveau', [ClientController::class, 'create'])->addMiddleware($guard->requiring('clients.create'));
+        $router->post('/clients', [ClientController::class, 'store'])->addMiddleware($guard->requiring('clients.create'));
+        $router->get('/clients/@id:[0-9]+', [ClientController::class, 'show'])->addMiddleware($guard->requiring('clients.view'));
+        $router->get('/clients/@id:[0-9]+/modifier', [ClientController::class, 'edit'])->addMiddleware($guard->requiring('clients.update'));
+        $router->post('/clients/@id:[0-9]+', [ClientController::class, 'update'])->addMiddleware($guard->requiring('clients.update'));
+        $router->get('/clients/@id:[0-9]+/supprimer', [ClientController::class, 'deleteConfirm'])->addMiddleware($guard->requiring('clients.delete'));
+        $router->post('/clients/@id:[0-9]+/supprimer', [ClientController::class, 'destroy'])->addMiddleware($guard->requiring('clients.delete'));
+    }, [AuthMiddleware::class, CsrfMiddleware::class]);
+
+    $router->get('/inscription', [AuthController::class, 'showRegister'])->addMiddleware($guard->requiring('auth.register'));
+    $router->post('/inscription', [AuthController::class, 'register'])->addMiddleware($guard->requiring('auth.register'));
+    $router->get('/inscription/terminee', [AuthController::class, 'registered'])->addMiddleware($guard->requiring('auth.register'));
 
     $router->get('/', [HomeController::class, 'index']);
 
     $router->get('/hello/@name', [HomeController::class, 'hello']);
-
-    $router->get('/clients', [ClientController::class, 'index']);
-    $router->get('/clients/nouveau', [ClientController::class, 'create']);
-    $router->post('/clients', [ClientController::class, 'store']);
-    $router->get('/clients/@id:[0-9]+', [ClientController::class, 'show']);
-    $router->get('/clients/@id:[0-9]+/modifier', [ClientController::class, 'edit']);
-    $router->post('/clients/@id:[0-9]+', [ClientController::class, 'update']);
-    $router->get('/clients/@id:[0-9]+/supprimer', [ClientController::class, 'deleteConfirm']);
-    $router->post('/clients/@id:[0-9]+/supprimer', [ClientController::class, 'destroy']);
 }, [SecurityHeadersMiddleware::class]);

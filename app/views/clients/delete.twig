@@ -8,6 +8,7 @@
     <h1>Supprimer le client</h1>
     <p>Voulez-vous vraiment supprimer le client <strong>{{ client.name }}</strong> ?</p>
     <form method="post" action="{{ base_url }}clients/{{ client.id }}/supprimer">
+        <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
         <button type="submit">Confirmer la suppression</button>
         <a href="{{ base_url }}clients/{{ client.id }}" style="margin-left: 1rem;">Annuler</a>
     </form>

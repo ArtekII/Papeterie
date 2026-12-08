@@ -284,3 +284,45 @@ La navigation propose une déconnexion par POST avec protection CSRF.
 Les identifiants de session sont renouvelés à la connexion et à la déconnexion.
 
 Les liens de démonstration Posts et API ont été retirés de la navigation.
+
+## Rôles et permissions
+
+`App\Utils\Permissions` centralise la matrice fixe des droits. Les valeurs du
+champ `users.role` sont `user` (utilisateur), `manager` (gestionnaire) et `admin`
+(administrateur). `guest` désigne l’absence de compte connecté et ne doit pas
+être stocké comme rôle d’un compte. L’inscription impose toujours `user`.
+Un rôle ou une permission inconnus n’accordent aucun droit.
+
+Les routes clients passent par `AuthMiddleware`, puis `CsrfMiddleware` pour les
+POST, puis une instance de `PermissionMiddleware` configurée par action.
+Tous les membres peuvent consulter, ajouter et modifier un client. Seuls les
+gestionnaires et administrateurs peuvent ouvrir la confirmation de suppression
+et envoyer le POST de suppression. Un visiteur est redirigé vers la connexion ;
+un membre sans permission reçoit une réponse 403. Les pages de connexion et
+d’inscription redirigent les membres déjà connectés vers leur compte.
+
+Le rôle est relu en base lors du contrôle et du rendu Twig. Une modification
+de rôle s’applique donc à la session existante. Le rendu fournit `permissions`
+(tableau de booléens) et `form_csrf` aux vues. Les boutons sont conditionnés par
+les mêmes permissions que les routes, sans remplacer les contrôles serveur.
+
+Pour une nouvelle route, ajouter un garde avec la permission correspondante :
+
+```php
+$router->post('/produits', [ProductController::class, 'store'])
+    ->addMiddleware($guard->requiring('products.create'));
+```
+
+Cette route doit être placée dans le groupe authentifié. Pour les commandes,
+le futur contrôleur doit également vérifier la propriété **après lecture de la
+commande en base et avant toute écriture** :
+
+```php
+$permissions->canUpdateOrder($user->role, (int) $user->id, (int) $order->user_id);
+```
+
+Les droits des produits, catégories, commandes, indicateurs, profils, comptes
+et rôles sont définis dans la matrice et testés. Leurs pages et contrôleurs,
+la réinitialisation du mot de passe et une interface d’administration des droits
+ne sont pas encore implémentés. La matrice se modifie dans le code ; elle n’est
+pas configurable depuis une interface.

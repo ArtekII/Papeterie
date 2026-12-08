@@ -8,6 +8,7 @@
     <h1>{{ mode == 'edit' ? 'Modifier le client' : 'Nouveau client' }}</h1>
 
     <form method="post" action="{{ mode == 'edit' ? base_url ~ 'clients/' ~ client.id : base_url ~ 'clients' }}">
+        <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
         <div style="margin-bottom: 1rem;">
             <label for="name">Nom *</label><br>
             <input id="name" name="name" type="text" value="{{ client.name ?? '' }}" maxlength="150" required style="width:100%; padding:0.5rem;">

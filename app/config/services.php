@@ -16,6 +16,8 @@
 
 use App\Utils\Config;
 use App\Utils\DatabaseFactory;
+use App\Utils\Permissions;
+use App\Model\User;
 use Dice\Dice;
 use flight\database\SimplePdo;
 use flight\debug\tracy\TracyExtensionLoader;
@@ -100,13 +102,21 @@ if (PHP_SAPI === 'cli') {
 }
 $session = new Session($sessionOptions);
 
+$permissions = new Permissions();
+
 // Map Flight render → Twig (single documented view path)
-$app->map('render', function (string $template, array $data = []) use ($app, $twig, $session) {
+$app->map('render', function (string $template, array $data = []) use ($app, $twig, $session, $db, $permissions) {
     // Allow "welcome" or "welcome.twig"
     if (substr($template, -5) !== '.twig') {
         $template .= '.twig';
     }
-    $authenticated = is_int($session->get('user_id'));
+    $id = $session->get('user_id');
+    $user = is_int($id) && $db instanceof SimplePdo ? (new User($db))->activeById($id) : null;
+    $authenticated = $user !== null;
+    if (!$authenticated) {
+        $session->delete('user_id');
+    }
+    $data['permissions'] = $permissions->forRole($user !== null ? $user->role : 'guest');
     if ($authenticated) {
         $app->response()->header('Cache-Control', 'no-store');
     }
@@ -117,6 +127,7 @@ $app->map('render', function (string $template, array $data = []) use ($app, $tw
     }
     $data['authenticated'] = $authenticated;
     $data['logout_csrf'] = $token;
+    $data['form_csrf'] = $token;
     $app->response()->write($twig->render($template, $data));
 });
 
@@ -131,6 +142,7 @@ $substitutions = [
     Config::class => $config,
     Environment::class => $twig,
     Session::class => $session,
+    Permissions::class => $permissions,
 ];
 
 if ($db instanceof SimplePdo) {
@@ -145,6 +157,7 @@ $container = $container->addRule('*', [
 $container = $container->addRule(Config::class, ['shared' => true]);
 $container = $container->addRule(Environment::class, ['shared' => true]);
 $container = $container->addRule(Session::class, ['shared' => true]);
+$container = $container->addRule(Permissions::class, ['shared' => true]);
 if ($db instanceof SimplePdo) {
     $container = $container->addRule(SimplePdo::class, ['shared' => true]);
 }
