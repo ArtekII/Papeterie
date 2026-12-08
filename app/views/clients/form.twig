@@ -1,0 +1,47 @@
+{% extends 'layout.twig' %}
+
+{% block title %}{{ mode == 'edit' ? 'Modifier le client' : 'Nouveau client' }} — Clients{% endblock %}
+
+{% block body %}
+<div class="card">
+    <p class="muted"><a href="{{ base_url }}clients">← Retour à la liste</a></p>
+    <h1>{{ mode == 'edit' ? 'Modifier le client' : 'Nouveau client' }}</h1>
+
+    <form method="post" action="{{ mode == 'edit' ? base_url ~ 'clients/' ~ client.id : base_url ~ 'clients' }}">
+        <div style="margin-bottom: 1rem;">
+            <label for="name">Nom *</label><br>
+            <input id="name" name="name" type="text" value="{{ client.name ?? '' }}" maxlength="150" required style="width:100%; padding:0.5rem;">
+            {% if errors.name is defined %}
+                <div style="color:#f87171; margin-top:0.25rem;">{{ errors.name }}</div>
+            {% endif %}
+        </div>
+
+        <div style="margin-bottom: 1rem;">
+            <label for="email">Email</label><br>
+            <input id="email" name="email" type="email" value="{{ client.email ?? '' }}" maxlength="150" style="width:100%; padding:0.5rem;">
+            {% if errors.email is defined %}
+                <div style="color:#f87171; margin-top:0.25rem;">{{ errors.email }}</div>
+            {% endif %}
+        </div>
+
+        <div style="margin-bottom: 1rem;">
+            <label for="phone">Téléphone</label><br>
+            <input id="phone" name="phone" type="text" value="{{ client.phone ?? '' }}" maxlength="30" style="width:100%; padding:0.5rem;">
+            {% if errors.phone is defined %}
+                <div style="color:#f87171; margin-top:0.25rem;">{{ errors.phone }}</div>
+            {% endif %}
+        </div>
+
+        <div style="margin-bottom: 1rem;">
+            <label for="address">Adresse</label><br>
+            <textarea id="address" name="address" rows="3" maxlength="255" style="width:100%; padding:0.5rem;">{{ client.address ?? '' }}</textarea>
+            {% if errors.address is defined %}
+                <div style="color:#f87171; margin-top:0.25rem;">{{ errors.address }}</div>
+            {% endif %}
+        </div>
+
+        <button type="submit">Enregistrer</button>
+        <a href="{{ base_url }}clients" style="margin-left: 1rem;">Annuler</a>
+    </form>
+</div>
+{% endblock %}
