@@ -24,4 +24,8 @@ $router->group('', function (Router $router) {
     $router->get('/clients/nouveau', [ClientController::class, 'create']);
     $router->post('/clients', [ClientController::class, 'store']);
     $router->get('/clients/@id:[0-9]+', [ClientController::class, 'show']);
+    $router->get('/clients/@id:[0-9]+/modifier', [ClientController::class, 'edit']);
+    $router->post('/clients/@id:[0-9]+', [ClientController::class, 'update']);
+    $router->get('/clients/@id:[0-9]+/supprimer', [ClientController::class, 'deleteConfirm']);
+    $router->post('/clients/@id:[0-9]+/supprimer', [ClientController::class, 'destroy']);
 }, [SecurityHeadersMiddleware::class]);

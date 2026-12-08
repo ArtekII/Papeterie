@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Model\Client;
 use flight\database\SimplePdo;
 use flight\Engine;
+use flight\util\Collection;
 
 class ClientController
 {
@@ -99,11 +99,7 @@ class ClientController
      */
     public function show($id): void
     {
-        $client = $this->db->fetchRow(
-            'SELECT * FROM clients WHERE id = ? AND deleted_at IS NULL',
-            [(int) $id]
-        );
-
+        $client = $this->findActiveClient((int) $id);
         if ($client === null) {
             $this->app->halt(404, 'Client introuvable');
             return;
@@ -112,6 +108,112 @@ class ClientController
         $this->app->render('clients/show', [
             'client' => $client,
         ]);
+    }
+
+    /**
+     * @param string|int $id
+     */
+    public function edit($id): void
+    {
+        $client = $this->findActiveClient((int) $id);
+        if ($client === null) {
+            $this->app->halt(404, 'Client introuvable');
+            return;
+        }
+
+        $this->app->render('clients/form', [
+            'client' => $this->clientToFormData($client),
+            'errors' => [],
+            'mode' => 'edit',
+        ]);
+    }
+
+    /**
+     * @param string|int $id
+     */
+    public function update($id): void
+    {
+        $id = (int) $id;
+        $existing = $this->findActiveClient($id);
+        if ($existing === null) {
+            $this->app->halt(404, 'Client introuvable');
+            return;
+        }
+
+        $client = $this->readClientInput();
+        $client['id'] = $id;
+        $errors = $this->validateClient($client, $id);
+
+        if ($errors !== []) {
+            $this->app->response()->status(422);
+            $this->app->render('clients/form', [
+                'client' => $client,
+                'errors' => $errors,
+                'mode' => 'edit',
+            ]);
+            return;
+        }
+
+        $this->db->update('clients', [
+            'name' => $client['name'],
+            'email' => $client['email'],
+            'phone' => $client['phone'],
+            'address' => $client['address'],
+            'updated_at' => date('Y-m-d H:i:s'),
+        ], 'id = ? AND deleted_at IS NULL', [$id]);
+
+        $this->app->redirect($this->clientsUrl());
+    }
+
+    /**
+     * @param string|int $id
+     */
+    public function deleteConfirm($id): void
+    {
+        $client = $this->findActiveClient((int) $id);
+        if ($client === null) {
+            $this->app->halt(404, 'Client introuvable');
+            return;
+        }
+
+        $this->app->render('clients/delete', [
+            'client' => $client,
+        ]);
+    }
+
+    /**
+     * @param string|int $id
+     */
+    public function destroy($id): void
+    {
+        $id = (int) $id;
+        $client = $this->findActiveClient($id);
+        if ($client === null) {
+            $this->app->halt(404, 'Client introuvable');
+            return;
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->update('clients', [
+            'deleted_at' => $now,
+            'updated_at' => $now,
+        ], 'id = ? AND deleted_at IS NULL', [$id]);
+
+        $this->app->redirect($this->clientsUrl());
+    }
+
+    private function findActiveClient(int $id): ?Collection
+    {
+        $client = $this->db->fetchRow(
+            'SELECT * FROM clients WHERE id = ? AND deleted_at IS NULL',
+            [$id]
+        );
+
+        if ($client instanceof Collection) {
+            return $client;
+        }
+
+        return null;
     }
 
     /**
@@ -128,7 +230,22 @@ class ClientController
     }
 
     /**
-     * @return array{name:string,email:?string,phone:?string,address:?string}
+     * @param Collection $client
+     * @return array{id:int,name:string,email:?string,phone:?string,address:?string}
+     */
+    private function clientToFormData(Collection $client): array
+    {
+        return [
+            'id' => (int) ($client['id'] ?? 0),
+            'name' => (string) ($client['name'] ?? ''),
+            'email' => $client['email'] !== null ? (string) $client['email'] : null,
+            'phone' => $client['phone'] !== null ? (string) $client['phone'] : null,
+            'address' => $client['address'] !== null ? (string) $client['address'] : null,
+        ];
+    }
+
+    /**
+     * @return array{name:string,email:?string,phone:?string,address:?string,id?:int}
      */
     private function readClientInput(): array
     {
@@ -156,7 +273,7 @@ class ClientController
     }
 
     /**
-     * @param array{name:string,email:?string,phone:?string,address:?string} $client
+     * @param array{name:string,email:?string,phone:?string,address:?string,id?:int} $client
      * @return array<string,string>
      */
     private function validateClient(array $client, ?int $ignoreId = null): array

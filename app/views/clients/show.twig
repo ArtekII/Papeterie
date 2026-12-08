@@ -12,5 +12,9 @@
     {% if client.created_at %}
         <p class="muted">Créé le {{ client.created_at }}</p>
     {% endif %}
+    <p>
+        <a href="{{ base_url }}clients/{{ client.id }}/modifier">Modifier</a>
+        · <a href="{{ base_url }}clients/{{ client.id }}/supprimer">Supprimer</a>
+    </p>
 </div>
 {% endblock %}
