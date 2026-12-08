@@ -1,0 +1,47 @@
+{% extends 'layout.twig' %}
+
+{% block title %}Clients — FlightPHP Skeleton{% endblock %}
+
+{% block body %}
+<div class="card">
+    <h1>Clients</h1>
+    <p class="muted">{{ total }} client(s)</p>
+
+    {% if clients is empty %}
+        <p>Aucun client pour le moment.</p>
+    {% else %}
+        <table style="width:100%; border-collapse: collapse;">
+            <thead>
+                <tr>
+                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">#</th>
+                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">Nom</th>
+                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">Email</th>
+                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">Téléphone</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for client in clients %}
+                    <tr>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.id }}</td>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.name }}</td>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.email ?? '-' }}</td>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.phone ?? '-' }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% if totalPages > 1 %}
+            <p class="muted" style="margin-top: 1rem;">
+                Page {{ page }} / {{ totalPages }}
+                {% if page > 1 %}
+                    · <a href="{{ base_url }}clients?page={{ page - 1 }}">Précédent</a>
+                {% endif %}
+                {% if page < totalPages %}
+                    · <a href="{{ base_url }}clients?page={{ page + 1 }}">Suivant</a>
+                {% endif %}
+            </p>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
