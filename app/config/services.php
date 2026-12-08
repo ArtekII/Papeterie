@@ -4,7 +4,7 @@
  * Services + Dice DI wiring.
  *
  * Bootstrap (web) provides:
- *   @var \flight\Engine<object> $app
+ *   @var \flight\Engine $app
  *   @var \App\Utils\Config      $config
  *   @var string                 $projectRoot
  *   @var string                 $ds
@@ -83,15 +83,6 @@ $twig->addGlobal('app_env', $config->env());
 // Always trailing slash so {{ base_url }}posts joins correctly under subpaths
 $twig->addGlobal('base_url', $config->baseUrl());
 
-// Map Flight render → Twig (single documented view path)
-$app->map('render', function (string $template, array $data = []) use ($app, $twig) {
-    // Allow "welcome" or "welcome.twig"
-    if (substr($template, -5) !== '.twig') {
-        $template .= '.twig';
-    }
-    $app->response()->write($twig->render($template, $data));
-});
-
 // ---------------------------------------------------------------------------
 // Session (flightphp/session)
 // ---------------------------------------------------------------------------
@@ -108,6 +99,26 @@ if (PHP_SAPI === 'cli') {
     $sessionOptions['start_session'] = false;
 }
 $session = new Session($sessionOptions);
+
+// Map Flight render → Twig (single documented view path)
+$app->map('render', function (string $template, array $data = []) use ($app, $twig, $session) {
+    // Allow "welcome" or "welcome.twig"
+    if (substr($template, -5) !== '.twig') {
+        $template .= '.twig';
+    }
+    $authenticated = is_int($session->get('user_id'));
+    if ($authenticated) {
+        $app->response()->header('Cache-Control', 'no-store');
+    }
+    $token = $session->get('auth_csrf');
+    if ($authenticated && !is_string($token)) {
+        $token = bin2hex(random_bytes(32));
+        $session->set('auth_csrf', $token);
+    }
+    $data['authenticated'] = $authenticated;
+    $data['logout_csrf'] = $token;
+    $app->response()->write($twig->render($template, $data));
+});
 
 // ---------------------------------------------------------------------------
 // Dice + Engine substitutions (required — see Flight DI docs)
