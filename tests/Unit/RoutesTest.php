@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use App\Controller\ClientController;
+use App\Middleware\AuthMiddleware;
+use App\Middleware\SecurityHeadersMiddleware;
+use flight\net\Router;
+use PHPUnit\Framework\TestCase;
+
+class RoutesTest extends TestCase
+{
+    public function testAllClientRoutesRequireAuthentication(): void
+    {
+        $app = new \flight\Engine();
+        $guard = new \App\Middleware\PermissionMiddleware(
+            $app, $this->createMock(\flight\Session::class),
+            new \flight\database\SimplePdo('sqlite::memory:'),
+            new \App\Utils\Config([]), new \App\Utils\Permissions()
+        );
+        $container = $this->createMock(\Dice\Dice::class);
+        $container->method('create')->with(\App\Middleware\PermissionMiddleware::class)->willReturn($guard);
+        $router = new Router();
+        require __DIR__ . '/../../app/config/routes.php';
+
+        $clientRoutes = 0;
+        foreach ($router->getRoutes() as $route) {
+            self::assertContains(SecurityHeadersMiddleware::class, $route->middleware);
+            if (strpos($route->pattern, '/clients') === 0) {
+                $clientRoutes++;
+                self::assertContains(AuthMiddleware::class, $route->middleware);
+                self::assertContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
+                self::assertInstanceOf(\App\Middleware\PermissionMiddleware::class, end($route->middleware));
+                self::assertSame(ClientController::class, $route->callback[0]);
+            }
+            if (in_array($route->pattern, ['/', '/connexion', '/inscription'], true)) {
+                self::assertNotContains(AuthMiddleware::class, $route->middleware);
+            }
+        }
+        self::assertSame(8, $clientRoutes);
+    }
+}

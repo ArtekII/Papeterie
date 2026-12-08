@@ -79,6 +79,7 @@ When adding pages with third-party scripts, styles, or iframes, **update CSP del
 
 - Prefer **`flightphp/session`** (already wired) over raw `$_SESSION`.
 - Login and logout clear session data and regenerate the session id, deleting the old session. Authentication stores only the user id; protected routes recheck that the account is active. Use HTTPS in production and set cookie flags appropriately for your deploy.
+- Authorization uses the fixed `App\Utils\Permissions` matrix. Unknown roles and permissions are denied. Public registration always creates `user` accounts. Permission guards reload active accounts and their current role from the database; protected client POSTs also require the session CSRF token. Order ownership must be checked server-side when the orders module is implemented.
 - Do not store passwords in plain text; use `password_hash` / `password_verify` (or a maintained auth library).
 - Login and logout use a random session-bound CSRF token, rotated on authentication changes. Login uses `password_verify` and generic credential errors.
 - Registration uses a random session-bound CSRF token, checked with `hash_equals` before validation or database writes and invalidated after successful registration. New state-changing forms must add equivalent CSRF protection; it is not applied globally.

@@ -283,13 +283,19 @@ class AuthControllerTest extends TestCase
         self::assertStringContainsString('autocomplete="current-password"', $html);
         self::assertStringNotContainsString('api/posts', $html);
         self::assertStringNotContainsString('>Posts<', $html);
+        self::assertStringNotContainsString('>Home<', $html);
+        self::assertStringNotContainsString('href="/shop/clients"', $html);
+        self::assertSame(1, substr_count($html, '>Accueil</a>'));
+        self::assertStringContainsString('<div class="brand">Papeterie</div>', $html);
         $context['authenticated'] = true;
+        $context['permissions'] = (new \App\Utils\Permissions())->forRole('user');
         $context['logout_csrf'] = 'logout-token';
         $context['name'] = '<script>alert(1)</script>';
         $html = $twig->render('auth/account.twig', $context);
         self::assertStringContainsString('&lt;script&gt;', $html);
         self::assertStringContainsString('action="/shop/deconnexion"', $html);
         self::assertStringContainsString('logout-token', $html);
+        self::assertStringContainsString('href="/shop/clients"', $html);
         self::assertStringNotContainsString('>Inscription<', $html);
     }
 }

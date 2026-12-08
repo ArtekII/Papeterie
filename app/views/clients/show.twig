@@ -13,8 +13,12 @@
         <p class="muted">Créé le {{ client.created_at }}</p>
     {% endif %}
     <p>
-        <a href="{{ base_url }}clients/{{ client.id }}/modifier">Modifier</a>
-        · <a href="{{ base_url }}clients/{{ client.id }}/supprimer">Supprimer</a>
+        {% if permissions['clients.update']|default(false) %}
+            <a href="{{ base_url }}clients/{{ client.id }}/modifier">Modifier</a>
+        {% endif %}
+        {% if permissions['clients.delete']|default(false) %}
+            <a href="{{ base_url }}clients/{{ client.id }}/supprimer">Supprimer</a>
+        {% endif %}
     </p>
 </div>
 {% endblock %}
