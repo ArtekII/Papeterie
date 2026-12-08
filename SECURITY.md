@@ -78,9 +78,10 @@ When adding pages with third-party scripts, styles, or iframes, **update CSP del
 ## Sessions and authentication
 
 - Prefer **`flightphp/session`** (already wired) over raw `$_SESSION`.
-- When you add login: regenerate session id after privilege change; use HTTPS in production; set cookie flags appropriately for your deploy.
+- Login and logout clear session data and regenerate the session id, deleting the old session. Authentication stores only the user id; protected routes recheck that the account is active. Use HTTPS in production and set cookie flags appropriately for your deploy.
 - Do not store passwords in plain text; use `password_hash` / `password_verify` (or a maintained auth library).
-- CSRF protection is **not** shipped by default in this minimal skeleton — if you add cookie-session form POSTs that change state, add CSRF (or equivalent) and document it; see Flight security docs.
+- Login and logout use a random session-bound CSRF token, rotated on authentication changes. Login uses `password_verify` and generic credential errors.
+- Registration uses a random session-bound CSRF token, checked with `hash_equals` before validation or database writes and invalidated after successful registration. New state-changing forms must add equivalent CSRF protection; it is not applied globally.
 
 ---
 

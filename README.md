@@ -262,3 +262,25 @@ Hand-written and AI-generated code should look the same: one controller style, o
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Inscription
+
+Le lien **Inscription** ouvre `/inscription`. Appliquer les migrations avec
+`php runway migrate` si la table `users` n’existe pas encore.
+
+Le formulaire crée un compte dans `users` avec le rôle `user`, un email normalisé
+et unique, et un mot de passe haché (12 à 72 octets). Il est protégé par un jeton
+CSRF lié à la session. Une page confirme la création après redirection.
+Ce parcours ne connecte pas automatiquement le compte et ne crée pas de fiche
+`clients`. La vérification d’email n’est pas implémentée.
+
+## Connexion
+
+Appliquer les migrations avec `php runway migrate`, puis ouvrir `/connexion`.
+Le mot de passe est vérifié avec `password_verify` et son hachage est renouvelé
+si nécessaire. Les comptes supprimés ne peuvent pas se connecter.
+Après connexion, `/compte` est protégé par `AuthMiddleware`.
+La navigation propose une déconnexion par POST avec protection CSRF.
+Les identifiants de session sont renouvelés à la connexion et à la déconnexion.
+
+Les liens de démonstration Posts et API ont été retirés de la navigation.
