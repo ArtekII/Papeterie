@@ -7,427 +7,227 @@ namespace Tests\Unit;
 use App\Controller\ProductController;
 use flight\database\SimplePdo;
 use flight\Engine;
-use flight\util\Collection;
+use flight\net\Response;
+use PDO;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Runs the controller against a real in-memory SQLite database, so the
+ * queries written in the Product and Category models are exercised too.
+ */
 class ProductControllerTest extends TestCase
 {
-    public function testIndexRendersProductListWithCategory(): void
+    /** @var SimplePdo */
+    private $db;
+    /** @var Engine */
+    private $app;
+    /** @var Response */
+    private $response;
+    /** @var string */
+    private $template = '';
+    /** @var array<string, mixed> */
+    private $rendered = [];
+    /** @var string|null */
+    private $redirectedTo;
+
+    protected function setUp(): void
     {
-        $request = new class {
-            /** @var array<string,mixed> */
-            public $query = ['page' => '1'];
+        $this->db = new SimplePdo('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $schema = file_get_contents(__DIR__ . '/../../migrations/20261208092844_create_papeterie_schema.sql');
+        self::assertIsString($schema);
+        $this->db->exec($schema);
+        $this->db->exec("INSERT INTO categories (name) VALUES ('Ecriture'), ('Cahiers'), ('Archives')");
+        $this->db->exec("UPDATE categories SET deleted_at = '2026-01-01 00:00:00' WHERE name = 'Archives'");
+        $this->db->exec("INSERT INTO products (category_id, name, price, stock) VALUES
+            (2, 'Cahier 96 pages', 1200, 300), (1, 'Stylo bleu', 300, 200), (1, 'Ancien stylo', 100, 0)");
+        $this->db->exec("UPDATE products SET deleted_at = '2026-01-01 00:00:00' WHERE name = 'Ancien stylo'");
+
+        $this->app = new Engine();
+        $this->app->set('flight.base_url', '/');
+        $this->response = new Response();
+        $this->app->map('response', function (): Response {
+            return $this->response;
+        });
+        $this->app->map('render', function (string $template, array $data = []): void {
+            $this->template = $template;
+            $this->rendered = $data;
+        });
+        $this->app->map('redirect', function (string $url): void {
+            $this->redirectedTo = $url;
+        });
+        $this->request([], []);
+    }
+
+    /**
+     * @param array<string, string> $query
+     * @param array<string, string> $data
+     */
+    private function request(array $query, array $data): void
+    {
+        $request = new class ($query, $data) {
+            /** @var array<string, string> */
+            public $query;
+            /** @var object */
+            public $data;
+            /**
+             * @param array<string, string> $query
+             * @param array<string, string> $data
+             */
+            public function __construct(array $query, array $data)
+            {
+                $this->query = $query;
+                $this->data = (object) $data;
+            }
         };
+        $this->app->map('request', static function () use ($request) {
+            return $request;
+        });
+    }
 
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'request'])
-            ->getMock();
+    private function controller(): ProductController
+    {
+        return new ProductController($this->app, $this->db);
+    }
 
-        $app->method('request')->willReturn($request);
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'products/index',
-                $this->callback(static function (array $data): bool {
-                    return isset($data['products'], $data['page'], $data['totalPages'], $data['total'])
-                        && $data['page'] === 1
-                        && $data['total'] === 2
-                        && $data['totalPages'] === 1
-                        && count($data['products']) === 2
-                        && $data['products'][0]['category_name'] === 'Cahiers';
-                })
-            );
+    /** @return array<string, mixed> */
+    private function row(int $id): array
+    {
+        $row = $this->db->fetchRow('SELECT * FROM products WHERE id = ?', [$id]);
+        self::assertNotNull($row, "row $id exists");
+        return $row->getData();
+    }
 
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow', 'fetchAll'])
-            ->getMock();
+    /** @return array<string, string> */
+    private function validInput(): array
+    {
+        return ['name' => 'Gomme', 'category_id' => '1', 'description' => 'Blanche', 'price' => '150,50', 'stock' => '40'];
+    }
 
-        $db->method('fetchRow')->willReturn(new Collection(['total' => 2]));
-        $db->method('fetchAll')->willReturn([
-            new Collection(['id' => 2, 'name' => 'Stylo bleu', 'price' => 300, 'stock' => 200, 'category_name' => 'Cahiers']),
-            new Collection(['id' => 1, 'name' => 'Cahier 100 pages', 'price' => 500, 'stock' => 100, 'category_name' => 'Cahiers']),
-        ]);
+    public function testIndexListsActiveProductsWithTheirCategory(): void
+    {
+        $this->controller()->index();
 
-        $controller = new ProductController($app, $db);
-        $controller->index();
+        self::assertSame('products/index', $this->template);
+        self::assertSame(2, $this->rendered['total']);
+        $products = $this->rendered['products'];
+        self::assertSame(['Stylo bleu', 'Cahier 96 pages'], array_map(static function (array $p): string {
+            return $p['name'];
+        }, $products), 'newest first, deleted product hidden');
+        self::assertSame('Ecriture', $products[0]['category_name']);
     }
 
     public function testShowRendersProductWithCategory(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
-            ->getMock();
+        $this->controller()->show('1');
 
-        $app->expects($this->never())->method('halt');
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'products/show',
-                $this->callback(static function (array $data): bool {
-                    return isset($data['product'])
-                        && $data['product']['id'] === 1
-                        && $data['product']['name'] === 'Cahier 100 pages'
-                        && $data['product']['category_name'] === 'Cahiers';
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(new Collection([
-            'id' => 1,
-            'category_id' => 1,
-            'name' => 'Cahier 100 pages',
-            'description' => 'Cahier 100 pages',
-            'price' => 500,
-            'stock' => 100,
-            'category_name' => 'Cahiers',
-            'created_at' => '2026-12-08 00:00:00',
-        ]));
-
-        $controller = new ProductController($app, $db);
-        $controller->show(1);
+        self::assertSame('products/show', $this->template);
+        self::assertSame('Cahier 96 pages', $this->rendered['product']['name']);
+        self::assertSame('Cahiers', $this->rendered['product']['category_name']);
     }
 
-    public function testShowReturns404WhenMissing(): void
+    public function testMissingOrDeletedProductGetsThe404Page(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
-            ->getMock();
-
-        $app->expects($this->never())->method('render');
-        $app->expects($this->once())
-            ->method('halt')
-            ->with(404, 'Produit introuvable');
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(null);
-
-        $controller = new ProductController($app, $db);
-        $controller->show(999);
+        foreach (['show', 'edit', 'update'] as $action) {
+            foreach (['999', '3'] as $id) {
+                $this->response = new Response();
+                $this->template = '';
+                $this->controller()->{$action}($id);
+                self::assertSame(404, $this->response->status(), "$action($id)");
+                self::assertSame('errors/not_found', $this->template, "$action($id)");
+                self::assertSame('produits', $this->rendered['back_path']);
+            }
+        }
     }
 
-    public function testCreateRendersFormWithCategories(): void
+    public function testCreateOffersOnlyActiveCategoriesByName(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render'])
-            ->getMock();
+        $this->controller()->create();
 
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'products/form',
-                $this->callback(static function (array $data): bool {
-                    return ($data['mode'] ?? '') === 'create'
-                        && ($data['product']['name'] ?? null) === ''
-                        && ($data['product']['stock'] ?? null) === '0'
-                        && ($data['errors'] ?? null) === []
-                        && count($data['categories']) === 2;
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchAll'])
-            ->getMock();
-        $db->method('fetchAll')->willReturn([
-            new Collection(['id' => 1, 'name' => 'Cahiers']),
-            new Collection(['id' => 2, 'name' => 'Ecriture']),
-        ]);
-
-        $controller = new ProductController($app, $db);
-        $controller->create();
+        self::assertSame('products/form', $this->template);
+        self::assertSame('0', $this->rendered['product']['stock']);
+        self::assertSame(['Cahiers', 'Ecriture'], array_map(static function (array $c): string {
+            return $c['name'];
+        }, $this->rendered['categories']));
     }
 
     public function testStoreInvalidRendersErrors(): void
     {
-        $request = new class {
-            /** @var object */
-            public $data;
-            public function __construct()
-            {
-                $this->data = (object) [
-                    'name' => '',
-                    'category_id' => '',
-                    'description' => '',
-                    'price' => 'abc',
-                    'stock' => '-1',
-                ];
-            }
-        };
+        $this->request([], ['name' => '', 'category_id' => '', 'description' => '', 'price' => 'abc', 'stock' => '-1']);
+        $this->controller()->store();
 
-        $response = $this->getMockBuilder(\flight\net\Response::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['status'])
-            ->getMock();
-        $response->expects($this->once())->method('status')->with(422)->willReturnSelf();
+        self::assertSame(422, $this->response->status());
+        self::assertSame(['name', 'category_id', 'price', 'stock'], array_keys($this->rendered['errors']));
+        self::assertSame('abc', $this->rendered['product']['price'], 'input is kept');
+        self::assertSame(3, (int) $this->db->fetchField('SELECT COUNT(*) FROM products'));
+    }
 
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'request', 'response'])
-            ->getMock();
-
-        $app->method('request')->willReturn($request);
-        $app->method('response')->willReturn($response);
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'products/form',
-                $this->callback(static function (array $data): bool {
-                    return ($data['mode'] ?? '') === 'create'
-                        && isset($data['errors']['name'])
-                        && isset($data['errors']['category_id'])
-                        && isset($data['errors']['price'])
-                        && isset($data['errors']['stock']);
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['insert', 'fetchAll'])
-            ->getMock();
-        $db->method('fetchAll')->willReturn([]);
-        $db->expects($this->never())->method('insert');
-
-        $controller = new ProductController($app, $db);
-        $controller->store();
+    public function testStoreRejectsADeletedOrUnknownCategory(): void
+    {
+        foreach (['3', '42'] as $category) {
+            $this->request([], ['category_id' => $category] + $this->validInput());
+            $this->controller()->store();
+            self::assertSame('La catégorie sélectionnée est introuvable.', $this->rendered['errors']['category_id']);
+        }
     }
 
     public function testStoreValidInsertsAndRedirects(): void
     {
-        $request = new class {
-            /** @var object */
-            public $data;
-            public function __construct()
-            {
-                $this->data = (object) [
-                    'name' => 'Nouveau produit',
-                    'category_id' => '1',
-                    'description' => 'Description',
-                    'price' => '12,5',
-                    'stock' => '5',
-                ];
-            }
-        };
+        $this->request([], $this->validInput());
+        $this->controller()->store();
 
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['redirect', 'request'])
-            ->onlyMethods(['get'])
-            ->getMock();
-
-        $app->method('request')->willReturn($request);
-        $app->method('get')->with('flight.base_url')->willReturn('/');
-        $app->expects($this->once())->method('redirect')->with('/produits');
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['insert', 'fetchRow'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(new Collection(['id' => 1]));
-        $db->expects($this->once())
-            ->method('insert')
-            ->with(
-                'products',
-                $this->callback(static function (array $data): bool {
-                    return $data['name'] === 'Nouveau produit'
-                        && $data['category_id'] === 1
-                        && $data['description'] === 'Description'
-                        && $data['price'] === 12.5
-                        && $data['stock'] === 5
-                        && isset($data['created_at'], $data['updated_at']);
-                })
-            )
-            ->willReturn('3');
-
-        $controller = new ProductController($app, $db);
-        $controller->store();
+        self::assertSame('/produits', $this->redirectedTo);
+        $row = $this->row(4);
+        self::assertSame('Gomme', $row['name']);
+        self::assertSame(1, (int) $row['category_id']);
+        self::assertEqualsWithDelta(150.5, (float) $row['price'], 0.001, 'a comma is accepted as decimal separator');
+        self::assertSame(40, (int) $row['stock']);
+        self::assertNotNull($row['created_at']);
+        self::assertNotNull($row['updated_at']);
     }
 
     public function testEditRendersFormWithProduct(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
-            ->getMock();
+        $this->controller()->edit('2');
 
-        $app->expects($this->never())->method('halt');
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'products/form',
-                $this->callback(static function (array $data): bool {
-                    return ($data['mode'] ?? '') === 'edit'
-                        && (int) ($data['product']['id'] ?? 0) === 1
-                        && ($data['product']['name'] ?? '') === 'Cahier 100 pages'
-                        && ($data['product']['category_id'] ?? '') === '1';
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow', 'fetchAll'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(new Collection([
-            'id' => 1,
-            'category_id' => 1,
-            'name' => 'Cahier 100 pages',
-            'description' => 'Cahier 100 pages',
-            'price' => 500,
-            'stock' => 100,
-            'category_name' => 'Cahiers',
-        ]));
-        $db->method('fetchAll')->willReturn([
-            new Collection(['id' => 1, 'name' => 'Cahiers']),
-            new Collection(['id' => 2, 'name' => 'Ecriture']),
-        ]);
-
-        $controller = new ProductController($app, $db);
-        $controller->edit(1);
+        self::assertSame('edit', $this->rendered['mode']);
+        self::assertSame(2, $this->rendered['product']['id']);
+        self::assertSame('1', $this->rendered['product']['category_id']);
+        self::assertSame('300', $this->rendered['product']['price']);
     }
 
     public function testUpdateInvalidRendersErrors(): void
     {
-        $request = new class {
-            /** @var object */
-            public $data;
-            public function __construct()
-            {
-                $this->data = (object) [
-                    'name' => '',
-                    'category_id' => '',
-                    'description' => '',
-                    'price' => '500',
-                    'stock' => '10',
-                ];
-            }
-        };
+        $this->request([], ['stock' => 'beaucoup'] + $this->validInput());
+        $this->controller()->update('2');
 
-        $response = $this->getMockBuilder(\flight\net\Response::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['status'])
-            ->getMock();
-        $response->expects($this->once())->method('status')->with(422)->willReturnSelf();
-
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'request', 'response', 'halt'])
-            ->getMock();
-
-        $app->method('request')->willReturn($request);
-        $app->method('response')->willReturn($response);
-        $app->expects($this->never())->method('halt');
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'products/form',
-                $this->callback(static function (array $data): bool {
-                    return ($data['mode'] ?? '') === 'edit'
-                        && (int) ($data['product']['id'] ?? 0) === 1
-                        && isset($data['errors']['name'])
-                        && isset($data['errors']['category_id']);
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow', 'fetchAll', 'update'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(new Collection([
-            'id' => 1,
-            'category_id' => 1,
-            'name' => 'Cahier 100 pages',
-            'price' => 500,
-            'stock' => 100,
-        ]));
-        $db->method('fetchAll')->willReturn([]);
-        $db->expects($this->never())->method('update');
-
-        $controller = new ProductController($app, $db);
-        $controller->update(1);
+        self::assertSame(422, $this->response->status());
+        self::assertSame(['stock'], array_keys($this->rendered['errors']));
+        self::assertSame('Stylo bleu', $this->row(2)['name']);
     }
 
-    public function testUpdateValidUpdatesAndRedirects(): void
+    public function testUpdateValidSavesAndRedirects(): void
     {
-        $request = new class {
-            /** @var object */
-            public $data;
-            public function __construct()
-            {
-                $this->data = (object) [
-                    'name' => 'Cahier mis à jour',
-                    'category_id' => '2',
-                    'description' => '',
-                    'price' => '750.5',
-                    'stock' => '20',
-                ];
-            }
-        };
+        $this->request([], ['name' => 'Stylo rouge', 'category_id' => '1', 'description' => '', 'price' => '350', 'stock' => '20']);
+        $this->controller()->update('2');
 
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['redirect', 'request'])
-            ->onlyMethods(['get'])
-            ->getMock();
-
-        $app->method('request')->willReturn($request);
-        $app->method('get')->with('flight.base_url')->willReturn('/');
-        $app->expects($this->once())->method('redirect')->with('/produits');
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow', 'update'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(new Collection(['id' => 1]));
-        $db->expects($this->once())
-            ->method('update')
-            ->with(
-                'products',
-                $this->callback(static function (array $data): bool {
-                    return $data['name'] === 'Cahier mis à jour'
-                        && $data['category_id'] === 2
-                        && $data['description'] === null
-                        && $data['price'] === 750.5
-                        && $data['stock'] === 20
-                        && isset($data['updated_at']);
-                }),
-                'id = ? AND deleted_at IS NULL',
-                [1]
-            )
-            ->willReturn(1);
-
-        $controller = new ProductController($app, $db);
-        $controller->update(1);
+        self::assertSame('/produits', $this->redirectedTo);
+        $row = $this->row(2);
+        self::assertSame('Stylo rouge', $row['name']);
+        self::assertNull($row['description']);
+        self::assertSame(20, (int) $row['stock']);
+        self::assertNotNull($row['updated_at']);
     }
 
-    public function testEditReturns404WhenMissing(): void
+    public function testControllerOutputRendersInTheRealTemplates(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
-            ->getMock();
-
-        $app->expects($this->never())->method('render');
-        $app->expects($this->once())
-            ->method('halt')
-            ->with(404, 'Produit introuvable');
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(null);
-
-        $controller = new ProductController($app, $db);
-        $controller->edit(999);
+        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $globals = ['base_url' => '/', 'csp_nonce' => 'n', 'authenticated' => true, 'logout_csrf' => 't', 'form_csrf' => 't',
+            'permissions' => (new \App\Utils\Permissions())->forRole('manager'), 'current_user' => null];
+        $pages = [['index', [], 'products/index'], ['show', ['2'], 'products/show'], ['edit', ['2'], 'products/form'], ['create', [], 'products/form']];
+        foreach ($pages as [$action, $args, $template]) {
+            $this->controller()->{$action}(...$args);
+            $html = $twig->render($template . '.twig', $globals + $this->rendered);
+            self::assertStringContainsString('Ecriture', $html, $template . ' (product 2 has no description)');
+        }
     }
 }

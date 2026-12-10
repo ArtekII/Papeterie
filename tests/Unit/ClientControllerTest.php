@@ -7,433 +7,278 @@ namespace Tests\Unit;
 use App\Controller\ClientController;
 use flight\database\SimplePdo;
 use flight\Engine;
-use flight\util\Collection;
+use flight\net\Response;
+use flight\Session;
+use PDO;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Runs the controller against a real in-memory SQLite database, so the
+ * queries written in the Client model are exercised too.
+ */
 class ClientControllerTest extends TestCase
 {
-    public function testIndexRendersClientList(): void
+    /** @var SimplePdo */
+    private $db;
+    /** @var Engine */
+    private $app;
+    /** @var Response */
+    private $response;
+    /** @var string */
+    private $template = '';
+    /** @var array<string, mixed> */
+    private $rendered = [];
+    /** @var string|null */
+    private $redirectedTo;
+    /** @var array<string, mixed> */
+    private $sessionValues = [];
+
+    protected function setUp(): void
     {
-        $request = new class {
-            /** @var array<string,mixed> */
-            public $query = ['page' => '1'];
+        $this->db = new SimplePdo('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $schema = file_get_contents(__DIR__ . '/../../migrations/20261208092844_create_papeterie_schema.sql');
+        self::assertIsString($schema);
+        $this->db->exec($schema);
+        $this->db->exec("INSERT INTO users (name, email, password_hash, role) VALUES ('Hery', 'hery@example.com', 'x', 'manager')");
+        $this->db->exec("INSERT INTO clients (name, email, phone) VALUES
+            ('Rasoa Voahangy', 'rasoa@mail.mg', '034 12 345 67'),
+            ('andry Rajaonarison', 'andry@lycee.mg', NULL),
+            ('Ancien client', 'old@mail.mg', NULL)");
+        $this->db->exec("UPDATE clients SET deleted_at = '2026-01-01 00:00:00' WHERE name = 'Ancien client'");
+        $this->db->exec("INSERT INTO orders (client_id, user_id, status, total) VALUES (1, 1, 'validated', 800), (1, 1, 'draft', 100)");
+
+        $this->app = new Engine();
+        $this->app->set('flight.base_url', '/');
+        $this->response = new Response();
+        $this->app->map('response', function (): Response {
+            return $this->response;
+        });
+        $this->app->map('render', function (string $template, array $data = []): void {
+            $this->template = $template;
+            $this->rendered = $data;
+        });
+        $this->app->map('redirect', function (string $url): void {
+            $this->redirectedTo = $url;
+        });
+        $this->request([], []);
+    }
+
+    /**
+     * @param array<string, string> $query
+     * @param array<string, string> $data
+     */
+    private function request(array $query, array $data): void
+    {
+        $request = new class ($query, $data) {
+            /** @var array<string, string> */
+            public $query;
+            /** @var object */
+            public $data;
+            /**
+             * @param array<string, string> $query
+             * @param array<string, string> $data
+             */
+            public function __construct(array $query, array $data)
+            {
+                $this->query = $query;
+                $this->data = (object) $data;
+            }
         };
+        $this->app->map('request', static function () use ($request) {
+            return $request;
+        });
+    }
 
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'request'])
-            ->getMock();
+    private function controller(): ClientController
+    {
+        $session = $this->createMock(Session::class);
+        $session->method('get')->willReturnCallback(function (string $key) {
+            return $this->sessionValues[$key] ?? null;
+        });
+        $session->method('set')->willReturnCallback(function (string $key, $value) use ($session): Session {
+            $this->sessionValues[$key] = $value;
+            return $session;
+        });
+        $session->method('delete')->willReturnCallback(function (string $key) use ($session): Session {
+            unset($this->sessionValues[$key]);
+            return $session;
+        });
 
-        $app->method('request')->willReturn($request);
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'clients/index',
-                $this->callback(static function (array $data): bool {
-                    return isset($data['clients'], $data['page'], $data['totalPages'], $data['total'])
-                        && $data['page'] === 1
-                        && $data['total'] === 2
-                        && $data['totalPages'] === 1
-                        && count($data['clients']) === 2;
-                })
-            );
+        return new ClientController($this->app, $this->db, $session);
+    }
 
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow', 'fetchAll'])
-            ->getMock();
+    /** @return array<string, mixed> */
+    private function row(int $id): array
+    {
+        $row = $this->db->fetchRow('SELECT * FROM clients WHERE id = ?', [$id]);
+        self::assertNotNull($row, "row $id exists");
+        return $row->getData();
+    }
 
-        $db->method('fetchRow')->willReturn(new Collection(['total' => 2]));
-        $db->method('fetchAll')->willReturn([
-            new Collection(['id' => 2, 'name' => 'Rasoa Marie', 'email' => 'rasoa@example.com', 'phone' => '034']),
-            new Collection(['id' => 1, 'name' => 'Rakoto Andry', 'email' => 'rakoto@example.com', 'phone' => '033']),
-        ]);
+    public function testIndexListsActiveClientsByNameWithOrderCount(): void
+    {
+        $this->controller()->index();
 
-        $controller = new ClientController($app, $db);
-        $controller->index();
+        self::assertSame('clients/index', $this->template);
+        self::assertSame(2, $this->rendered['total']);
+        self::assertSame(1, $this->rendered['totalPages']);
+        self::assertSame(1, $this->rendered['first']);
+        self::assertSame(2, $this->rendered['last']);
+        $clients = $this->rendered['clients'];
+        self::assertSame(['andry Rajaonarison', 'Rasoa Voahangy'], array_map(static function (array $c): string {
+            return $c['name'];
+        }, $clients), 'sorted A to Z, case-insensitive, deleted client hidden');
+        self::assertSame(2, (int) $clients[1]['order_count']);
+    }
+
+    public function testIndexClampsThePageNumber(): void
+    {
+        $this->request(['page' => '99'], []);
+        $this->controller()->index();
+        self::assertSame(1, $this->rendered['page']);
+
+        $this->request(['page' => '-3'], []);
+        $this->controller()->index();
+        self::assertSame(1, $this->rendered['page']);
     }
 
     public function testShowRendersClient(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
-            ->getMock();
+        $this->controller()->show('1');
 
-        $app->expects($this->never())->method('halt');
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'clients/show',
-                $this->callback(static function (array $data): bool {
-                    return isset($data['client'])
-                        && $data['client']['id'] === 1
-                        && $data['client']['name'] === 'Rakoto Andry';
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(new Collection([
-            'id' => 1,
-            'name' => 'Rakoto Andry',
-            'email' => 'rakoto@example.com',
-            'phone' => '033',
-            'address' => 'Antananarivo',
-            'created_at' => '2026-12-08 00:00:00',
-        ]));
-
-        $controller = new ClientController($app, $db);
-        $controller->show(1);
+        self::assertSame('clients/show', $this->template);
+        self::assertSame('Rasoa Voahangy', $this->rendered['client']['name']);
     }
 
-    public function testShowReturns404WhenMissing(): void
+    public function testMissingOrDeletedClientGetsThe404Page(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
-            ->getMock();
-
-        $app->expects($this->never())->method('render');
-        $app->expects($this->once())
-            ->method('halt')
-            ->with(404, 'Client introuvable');
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(null);
-
-        $controller = new ClientController($app, $db);
-        $controller->show(999);
+        foreach (['show', 'edit', 'deleteConfirm', 'update', 'destroy'] as $action) {
+            foreach (['999', '3'] as $id) {
+                $this->response = new Response();
+                $this->template = '';
+                $this->controller()->{$action}($id);
+                self::assertSame(404, $this->response->status(), "$action($id)");
+                self::assertSame('errors/not_found', $this->template, "$action($id)");
+                self::assertSame('clients', $this->rendered['back_path']);
+            }
+        }
+        self::assertNotNull($this->row(3)['deleted_at'], 'the deleted client was not touched');
     }
 
     public function testCreateRendersEmptyForm(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render'])
-            ->getMock();
+        $this->controller()->create();
 
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'clients/form',
-                $this->callback(static function (array $data): bool {
-                    return ($data['mode'] ?? '') === 'create'
-                        && ($data['client']['name'] ?? null) === ''
-                        && ($data['errors'] ?? null) === [];
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-
-        $controller = new ClientController($app, $db);
-        $controller->create();
+        self::assertSame('clients/form', $this->template);
+        self::assertSame('create', $this->rendered['mode']);
+        self::assertSame('', $this->rendered['client']['name']);
+        self::assertSame([], $this->rendered['errors']);
     }
 
-    public function testStoreInvalidRendersErrors(): void
+    public function testStoreInvalidKeepsInputAndShowsErrors(): void
     {
-        $request = new class {
-            /** @var object */
-            public $data;
-            public function __construct()
-            {
-                $this->data = (object) ['name' => '', 'email' => 'bad', 'phone' => '', 'address' => ''];
-            }
-        };
+        $this->request([], ['name' => '  ', 'email' => 'rasoa.voahangy@', 'phone' => '034 12 345 67', 'address' => '']);
+        $this->controller()->store();
 
-        $response = $this->getMockBuilder(\flight\net\Response::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['status'])
-            ->getMock();
-        $response->expects($this->once())->method('status')->with(422)->willReturnSelf();
-
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'request', 'response'])
-            ->getMock();
-
-        $app->method('request')->willReturn($request);
-        $app->method('response')->willReturn($response);
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'clients/form',
-                $this->callback(static function (array $data): bool {
-                    return ($data['mode'] ?? '') === 'create'
-                        && isset($data['errors']['name'])
-                        && isset($data['errors']['email'])
-                        && ($data['client']['email'] ?? '') === 'bad';
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['insert', 'fetchRow'])
-            ->getMock();
-        $db->expects($this->never())->method('insert');
-
-        $controller = new ClientController($app, $db);
-        $controller->store();
+        self::assertSame(422, $this->response->status());
+        self::assertSame('clients/form', $this->template);
+        self::assertSame(['name', 'email'], array_keys($this->rendered['errors']));
+        self::assertSame('rasoa.voahangy@', $this->rendered['client']['email'], 'input is kept');
+        self::assertNull($this->redirectedTo);
+        self::assertSame(3, (int) $this->db->fetchField('SELECT COUNT(*) FROM clients'));
     }
 
-    public function testStoreValidInsertsAndRedirects(): void
+    public function testStoreRejectsAnEmailUsedByAnotherActiveClient(): void
     {
-        $request = new class {
-            /** @var object */
-            public $data;
-            public function __construct()
-            {
-                $this->data = (object) [
-                    'name' => 'Nouveau Client',
-                    'email' => 'nouveau@example.com',
-                    'phone' => '0340000000',
-                    'address' => 'Tana',
-                ];
-            }
-        };
+        $this->request([], ['name' => 'Copie', 'email' => 'rasoa@mail.mg']);
+        $this->controller()->store();
 
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['redirect', 'request'])
-            ->onlyMethods(['get'])
-            ->getMock();
+        self::assertSame('Cet email est déjà utilisé par un autre client.', $this->rendered['errors']['email']);
+    }
 
-        $app->method('request')->willReturn($request);
-        $app->method('get')->with('flight.base_url')->willReturn('/');
-        $app->expects($this->once())->method('redirect')->with('/clients');
+    public function testStoreValidInsertsWithTimestampsAndRedirects(): void
+    {
+        $this->request([], ['name' => ' Fanja Razafy ', 'email' => 'fanja@mail.mg', 'phone' => '', 'address' => 'Lot II A']);
+        $this->controller()->store();
 
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['insert', 'fetchRow'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(null);
-        $db->expects($this->once())
-            ->method('insert')
-            ->with(
-                'clients',
-                $this->callback(static function (array $data): bool {
-                    return $data['name'] === 'Nouveau Client'
-                        && $data['email'] === 'nouveau@example.com'
-                        && $data['phone'] === '0340000000'
-                        && $data['address'] === 'Tana'
-                        && isset($data['created_at'], $data['updated_at']);
-                })
-            )
-            ->willReturn('13');
+        self::assertSame('/clients', $this->redirectedTo);
+        self::assertSame('Client enregistré.', $this->sessionValues['clients_flash']);
+        $row = $this->row(4);
+        self::assertSame('Fanja Razafy', $row['name']);
+        self::assertNull($row['phone'], 'empty optional fields are stored as NULL');
+        self::assertNotNull($row['created_at']);
+        self::assertNotNull($row['updated_at']);
 
-        $controller = new ClientController($app, $db);
-        $controller->store();
+        $this->controller()->index();
+        self::assertSame('Client enregistré.', $this->rendered['flash']);
+        self::assertArrayNotHasKey('clients_flash', $this->sessionValues, 'the message is shown once');
     }
 
     public function testEditRendersFormWithClient(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
-            ->getMock();
+        $this->controller()->edit('1');
 
-        $app->expects($this->never())->method('halt');
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'clients/form',
-                $this->callback(static function (array $data): bool {
-                    return ($data['mode'] ?? '') === 'edit'
-                        && (int) ($data['client']['id'] ?? 0) === 1
-                        && ($data['client']['name'] ?? '') === 'Rakoto Andry';
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(new Collection([
-            'id' => 1,
-            'name' => 'Rakoto Andry',
-            'email' => 'rakoto@example.com',
-            'phone' => '033',
-            'address' => 'Tana',
-        ]));
-
-        $controller = new ClientController($app, $db);
-        $controller->edit(1);
+        self::assertSame('edit', $this->rendered['mode']);
+        self::assertSame(1, $this->rendered['client']['id']);
+        self::assertSame('rasoa@mail.mg', $this->rendered['client']['email']);
     }
 
     public function testUpdateInvalidRendersErrors(): void
     {
-        $request = new class {
-            /** @var object */
-            public $data;
-            public function __construct()
-            {
-                $this->data = (object) ['name' => '', 'email' => 'bad', 'phone' => '', 'address' => ''];
-            }
-        };
+        $this->request([], ['name' => '', 'email' => 'andry@lycee.mg']);
+        $this->controller()->update('1');
 
-        $response = $this->getMockBuilder(\flight\net\Response::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['status'])
-            ->getMock();
-        $response->expects($this->once())->method('status')->with(422)->willReturnSelf();
-
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'request', 'response', 'halt'])
-            ->getMock();
-
-        $app->method('request')->willReturn($request);
-        $app->method('response')->willReturn($response);
-        $app->expects($this->never())->method('halt');
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'clients/form',
-                $this->callback(static function (array $data): bool {
-                    return ($data['mode'] ?? '') === 'edit'
-                        && (int) ($data['client']['id'] ?? 0) === 1
-                        && isset($data['errors']['name']);
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow', 'update'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(new Collection([
-            'id' => 1,
-            'name' => 'Rakoto Andry',
-            'email' => 'rakoto@example.com',
-            'phone' => null,
-            'address' => null,
-        ]));
-        $db->expects($this->never())->method('update');
-
-        $controller = new ClientController($app, $db);
-        $controller->update(1);
+        self::assertSame(422, $this->response->status());
+        self::assertSame('edit', $this->rendered['mode']);
+        self::assertArrayHasKey('name', $this->rendered['errors']);
+        self::assertArrayHasKey('email', $this->rendered['errors'], 'e-mail of another client');
+        self::assertSame('Rasoa Voahangy', $this->row(1)['name']);
     }
 
-    public function testUpdateValidUpdatesAndRedirects(): void
+    public function testUpdateValidSavesAndRedirects(): void
     {
-        $request = new class {
-            /** @var object */
-            public $data;
-            public function __construct()
-            {
-                $this->data = (object) [
-                    'name' => 'Rakoto Modif',
-                    'email' => 'rakoto@example.com',
-                    'phone' => '0341111111',
-                    'address' => 'Fianarantsoa',
-                ];
-            }
-        };
+        $this->request([], ['name' => 'Rasoa V.', 'email' => 'rasoa@mail.mg', 'phone' => '', 'address' => '']);
+        $this->controller()->update('1');
 
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['redirect', 'request', 'halt'])
-            ->onlyMethods(['get'])
-            ->getMock();
-
-        $app->method('request')->willReturn($request);
-        $app->method('get')->with('flight.base_url')->willReturn('/');
-        $app->expects($this->never())->method('halt');
-        $app->expects($this->once())->method('redirect')->with('/clients');
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow', 'update'])
-            ->getMock();
-        $db->method('fetchRow')->willReturnOnConsecutiveCalls(
-            new Collection(['id' => 1, 'name' => 'Rakoto Andry', 'email' => 'rakoto@example.com', 'phone' => null, 'address' => null]),
-            null
-        );
-        $db->expects($this->once())
-            ->method('update')
-            ->with(
-                'clients',
-                $this->callback(static function (array $data): bool {
-                    return $data['name'] === 'Rakoto Modif'
-                        && $data['email'] === 'rakoto@example.com'
-                        && $data['phone'] === '0341111111'
-                        && $data['address'] === 'Fianarantsoa'
-                        && isset($data['updated_at']);
-                }),
-                'id = ? AND deleted_at IS NULL',
-                [1]
-            )
-            ->willReturn(1);
-
-        $controller = new ClientController($app, $db);
-        $controller->update(1);
+        self::assertSame('/clients', $this->redirectedTo);
+        $row = $this->row(1);
+        self::assertSame('Rasoa V.', $row['name']);
+        self::assertSame('rasoa@mail.mg', $row['email'], 'keeping its own e-mail is allowed');
+        self::assertNull($row['phone']);
+        self::assertNotNull($row['updated_at']);
     }
 
     public function testDeleteConfirmRendersConfirmation(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
-            ->getMock();
+        $this->controller()->deleteConfirm('2');
 
-        $app->expects($this->never())->method('halt');
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'clients/delete',
-                $this->callback(static function (array $data): bool {
-                    return (int) ($data['client']['id'] ?? 0) === 1
-                        && ($data['client']['name'] ?? '') === 'Rakoto Andry';
-                })
-            );
-
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(new Collection(['id' => 1, 'name' => 'Rakoto Andry']));
-
-        $controller = new ClientController($app, $db);
-        $controller->deleteConfirm(1);
+        self::assertSame('clients/delete', $this->template);
+        self::assertSame('andry Rajaonarison', $this->rendered['client']['name']);
     }
 
-    public function testDestroySoftDeletesAndRedirects(): void
+    public function testDestroySoftDeletesAndKeepsOrders(): void
     {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['redirect', 'halt'])
-            ->onlyMethods(['get'])
-            ->getMock();
+        $this->controller()->destroy('1');
 
-        $app->method('get')->with('flight.base_url')->willReturn('/');
-        $app->expects($this->never())->method('halt');
-        $app->expects($this->once())->method('redirect')->with('/clients');
+        self::assertSame('/clients', $this->redirectedTo);
+        $row = $this->row(1);
+        self::assertNotNull($row['deleted_at']);
+        self::assertSame(2, (int) $this->db->fetchField('SELECT COUNT(*) FROM orders WHERE client_id = 1'));
 
-        $db = $this->getMockBuilder(SimplePdo::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['fetchRow', 'update'])
-            ->getMock();
-        $db->method('fetchRow')->willReturn(new Collection(['id' => 1, 'name' => 'Rakoto Andry']));
-        $db->expects($this->once())
-            ->method('update')
-            ->with(
-                'clients',
-                $this->callback(static function (array $data): bool {
-                    return isset($data['deleted_at'], $data['updated_at'])
-                        && $data['deleted_at'] !== null;
-                }),
-                'id = ? AND deleted_at IS NULL',
-                [1]
-            )
-            ->willReturn(1);
+        $this->controller()->index();
+        self::assertSame(1, $this->rendered['total']);
+    }
 
-        $controller = new ClientController($app, $db);
-        $controller->destroy(1);
+    public function testControllerOutputRendersInTheRealTemplates(): void
+    {
+        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $globals = ['base_url' => '/', 'csp_nonce' => 'n', 'authenticated' => true, 'logout_csrf' => 't', 'form_csrf' => 't',
+            'permissions' => (new \App\Utils\Permissions())->forRole('manager'), 'current_user' => null];
+        $pages = [['index', [], 'clients/index'], ['show', ['2'], 'clients/show'], ['edit', ['2'], 'clients/form'], ['deleteConfirm', ['2'], 'clients/delete']];
+        foreach ($pages as [$action, $args, $template]) {
+            $this->controller()->{$action}(...$args);
+            $html = $twig->render($template . '.twig', $globals + $this->rendered);
+            self::assertStringContainsString('andry Rajaonarison', $html, $template . ' (client 2 has no phone)');
+        }
     }
 }

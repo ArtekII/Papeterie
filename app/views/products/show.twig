@@ -1,20 +1,20 @@
 {% extends 'layout.twig' %}
-
 {% block title %}{{ product.name }} — Produits{% endblock %}
-
+{% block nav %}products{% endblock %}
+{% block heading %}{{ product.name }}{% endblock %}
 {% block body %}
-<div class="card">
-    <p class="muted"><a href="{{ base_url }}produits">← Tous les produits</a></p>
-    <h1>{{ product.name }}</h1>
-    <p><strong>Catégorie :</strong> {{ product.category_name ?? '-' }}</p>
-    <p><strong>Description :</strong> {{ product.description ?? '-' }}</p>
-    <p><strong>Prix :</strong> {{ product.price }}</p>
-    <p><strong>Stock :</strong> {{ product.stock }}</p>
-    {% if product.created_at %}
-        <p class="muted">Créé le {{ product.created_at }}</p>
-    {% endif %}
+<a class="back-link" href="{{ base_url }}produits">← Tous les produits</a>
+<section class="card">
+    <dl class="details">
+        <div><dt>Catégorie</dt><dd>{{ product.category_name ?? '—' }}</dd></div>
+        <div><dt>Prix</dt><dd>{{ product.price|number_format(2, ',', ' ') }} Ar</dd></div>
+        <div><dt>Stock</dt><dd>{{ product.stock }}</dd></div>
+        {% if product.created_at %}<div><dt>Créé le</dt><dd>{{ product.created_at|date('d/m/Y') }}</dd></div>{% endif %}
+    </dl>
+    <h2>Description</h2>
+    <p>{{ product.description ?? 'Aucune description.' }}</p>
     {% if permissions['products.update']|default(false) %}
-        <p><a href="{{ base_url }}produits/{{ product.id }}/modifier">Modifier</a></p>
+        <div class="actions"><a class="button primary" href="{{ base_url }}produits/{{ product.id }}/modifier">Modifier</a></div>
     {% endif %}
-</div>
+</section>
 {% endblock %}

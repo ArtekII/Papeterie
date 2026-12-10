@@ -1,16 +1,20 @@
 {% extends 'layout.twig' %}
-
-{% block title %}Supprimer le client — Clients{% endblock %}
-
+{% block title %}Supprimer le client — Papeterie{% endblock %}
+{% block nav %}clients{% endblock %}
+{% block heading %}Supprimer le client{% endblock %}
 {% block body %}
-<div class="card">
-    <p class="muted"><a href="{{ base_url }}clients/{{ client.id }}">← Retour à la fiche</a></p>
-    <h1>Supprimer le client</h1>
-    <p>Voulez-vous vraiment supprimer le client <strong>{{ client.name }}</strong> ?</p>
+<a class="back-link" href="{{ base_url }}clients/{{ client.id }}">← Retour à la fiche</a>
+<section class="card">
+    <div class="alert error" role="alert">
+        <strong>Voulez-vous vraiment supprimer le client « {{ client.name }} » ?</strong>
+        <p>La fiche disparaîtra de la liste. Ses commandes restent visibles dans l’historique.</p>
+    </div>
     <form method="post" action="{{ base_url }}clients/{{ client.id }}/supprimer">
         <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
-        <button type="submit">Confirmer la suppression</button>
-        <a href="{{ base_url }}clients/{{ client.id }}" style="margin-left: 1rem;">Annuler</a>
+        <div class="form-actions">
+            <button class="button danger" type="submit">Supprimer le client</button>
+            <a class="button secondary" href="{{ base_url }}clients/{{ client.id }}">Annuler</a>
+        </div>
     </form>
-</div>
+</section>
 {% endblock %}

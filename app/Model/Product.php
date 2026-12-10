@@ -8,18 +8,20 @@ use flight\ActiveRecord;
 use flight\database\SimplePdo;
 
 /**
- * @property int $id
- * @property string $name
- * @property string $price
- * @property int $stock
- * @property int $category_id
- * @property string $name
- * @property string|null $description
- * @property float|string $price
- * @property int $stock
- * @property string|null $created_at
- * @property string|null $updated_at
- * @property string|null $deleted_at
+ * @property int              $id
+ * @property int              $category_id
+ * @property string           $name
+ * @property string|null      $description
+ * @property int|float|string $price         NUMERIC column (the driver decides the PHP type)
+ * @property int              $stock
+ * @property string|null      $created_at
+ * @property string|null      $updated_at
+ * @property string|null      $deleted_at
+ * @property string|null      $category_name Only filled by the *WithCategory methods
+ *
+ * Query parts declared here so static analysis follows the chained calls:
+ * @method self select(string $fields)
+ * @method self order(string $fields)
  */
 class Product extends ActiveRecord
 {
@@ -32,5 +34,56 @@ class Product extends ActiveRecord
     {
         $this->isNull('deleted_at')->find($id);
         return $this->isHydrated() ? $this : null;
+    }
+
+    /** Same as activeById(), with the category name for display. */
+    public function activeByIdWithCategory(int $id): ?self
+    {
+        $this->withCategory()->isNull('deleted_at')->find($id);
+        return $this->isHydrated() ? $this : null;
+    }
+
+    /** Any product, deleted or not: an existing order line may still use it. */
+    public function byIdIncludingDeleted(int $id): ?self
+    {
+        $this->find($id);
+        return $this->isHydrated() ? $this : null;
+    }
+
+    /** @return list<self> Active products sorted by name, for select lists. */
+    public function activeList(): array
+    {
+        /** @var list<self> $products */
+        $products = $this->order('LOWER(products.name), products.id')->isNull('deleted_at')->findAll();
+        return $products;
+    }
+
+    public function countActive(): int
+    {
+        return $this->isNull('deleted_at')->count();
+    }
+
+    /**
+     * One page of active products, newest first, with their category name.
+     *
+     * @return list<self>
+     */
+    public function activePage(int $limit, int $offset): array
+    {
+        /** @var list<self> $products */
+        $products = $this->withCategory()
+            ->order('products.id DESC')
+            ->isNull('deleted_at')
+            ->limit($limit)
+            ->offset($offset)
+            ->findAll();
+        return $products;
+    }
+
+    private function withCategory(): self
+    {
+        $this->select('products.*, categories.name AS category_name');
+        $this->join('categories', 'categories.id = products.category_id');
+        return $this;
     }
 }

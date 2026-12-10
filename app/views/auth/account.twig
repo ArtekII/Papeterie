@@ -1,8 +1,17 @@
 {% extends 'layout.twig' %}
-{% block title %}Mon compte — Papeterie{% endblock %}
+{% block title %}Mon profil — Papeterie{% endblock %}
+{% block nav %}profile{% endblock %}
+{% block heading %}Mon profil{% endblock %}
 {% block body %}
-<div class="card">
-    <h1>Bonjour {{ name }}</h1>
-    <p>Vous êtes connecté avec l’adresse {{ email }}.</p>
-</div>
+<section class="card">
+    <h2>Bonjour {{ name }}</h2>
+    <dl class="details">
+        <div><dt>Nom</dt><dd>{{ name }}</dd></div>
+        <div><dt>Adresse e-mail</dt><dd>{{ email }}</dd></div>
+    </dl>
+    <div class="actions">
+        {% if permissions['orders.create']|default(false) %}<a class="button primary" href="{{ base_url }}commandes/nouvelle">Nouvelle commande</a>{% endif %}
+        {% if permissions['clients.view']|default(false) %}<a class="button secondary" href="{{ base_url }}clients">Voir les clients</a>{% endif %}
+    </div>
+</section>
 {% endblock %}

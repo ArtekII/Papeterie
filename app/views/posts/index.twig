@@ -1,22 +1,24 @@
 {% extends 'layout.twig' %}
-
-{% block title %}Posts — FlightPHP Skeleton{% endblock %}
-
+{% block title %}Articles — Papeterie{% endblock %}
+{% block heading %}Articles{% endblock %}
 {% block body %}
-<div class="card">
-    <h1>Posts</h1>
-    <p class="muted">Loaded via ActiveRecord from SimplePdo (run <code>php runway migrate</code> if empty).</p>
+<section class="card">
     {% if posts is empty %}
-        <p>No posts yet.</p>
+        <div class="empty-state"><h2>Aucun article</h2><p>Lancez <code>php runway migrate</code> pour charger les exemples.</p></div>
     {% else %}
-        <ul class="posts">
-            {% for post in posts %}
-                <li>
-                    <a href="{{ base_url }}posts/{{ post.id }}"><strong>{{ post.title }}</strong></a>
-                    <div class="muted">#{{ post.id }}{% if post.created_at %} · {{ post.created_at }}{% endif %}</div>
-                </li>
-            {% endfor %}
-        </ul>
+        <div class="table-scroll">
+            <table class="table">
+                <thead><tr><th scope="col">Titre</th><th scope="col">Publié le</th></tr></thead>
+                <tbody>
+                    {% for post in posts %}
+                        <tr>
+                            <td><a href="{{ base_url }}posts/{{ post.id }}">{{ post.title }}</a></td>
+                            <td>{{ post.created_at ?? '—' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     {% endif %}
-</div>
+</section>
 {% endblock %}

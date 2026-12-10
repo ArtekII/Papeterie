@@ -1,51 +1,57 @@
 {% extends 'layout.twig' %}
-
 {% block title %}Produits — Papeterie{% endblock %}
-
+{% block nav %}products{% endblock %}
+{% block heading %}Produits{% endblock %}
 {% block body %}
-<div class="card">
-    <h1>Produits</h1>
-    <p class="muted">{{ total }} produit(s){% if permissions['products.create']|default(false) %} · <a href="{{ base_url }}produits/nouveau">Nouveau produit</a>{% endif %}</p>
+{% set can_create = permissions['products.create']|default(false) %}
+{% set can_update = permissions['products.update']|default(false) %}
+{% if flash|default(null) %}<div class="alert success" role="status">{{ flash }}</div>{% endif %}
+<section class="card">
+    <div class="card-header">
+        <p class="summary-line">{{ total }} produit{{ total > 1 ? 's' }} · les plus récents en premier</p>
+        {% if can_create %}<a class="button primary" href="{{ base_url }}produits/nouveau">Ajouter un produit</a>{% endif %}
+    </div>
 
     {% if products is empty %}
-        <p>Aucun produit pour le moment.</p>
+        <div class="empty-state">
+            <h2>Aucun produit pour le moment</h2>
+            <p>Les produits du catalogue apparaîtront ici.</p>
+            {% if can_create %}<div class="actions"><a class="button primary" href="{{ base_url }}produits/nouveau">Ajouter un produit</a></div>{% endif %}
+        </div>
     {% else %}
-        <table style="width:100%; border-collapse: collapse;">
-            <thead>
-                <tr>
-                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">#</th>
-                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">Nom</th>
-                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">Catégorie</th>
-                    <th style="text-align:right; padding: 0.5rem; border-bottom: 1px solid var(--border);">Prix</th>
-                    <th style="text-align:right; padding: 0.5rem; border-bottom: 1px solid var(--border);">Stock</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for product in products %}
+        <div class="table-scroll">
+            <table class="table">
+                <thead>
                     <tr>
-                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ product.id }}</td>
-                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">
-                            <a href="{{ base_url }}produits/{{ product.id }}">{{ product.name }}</a>
-                        </td>
-                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ product.category_name ?? '-' }}</td>
-                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border); text-align:right;">{{ product.price }}</td>
-                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border); text-align:right;">{{ product.stock }}</td>
+                        <th scope="col">Nom</th>
+                        <th scope="col">Catégorie</th>
+                        <th scope="col" class="num">Prix</th>
+                        <th scope="col" class="num">Stock</th>
+                        {% if can_update %}<th scope="col">Actions</th>{% endif %}
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-
-        {% if totalPages > 1 %}
-            <p class="muted" style="margin-top: 1rem;">
-                Page {{ page }} / {{ totalPages }}
-                {% if page > 1 %}
-                    · <a href="{{ base_url }}produits?page={{ page - 1 }}">Précédent</a>
-                {% endif %}
-                {% if page < totalPages %}
-                    · <a href="{{ base_url }}produits?page={{ page + 1 }}">Suivant</a>
-                {% endif %}
-            </p>
-        {% endif %}
+                </thead>
+                <tbody>
+                    {% for product in products %}
+                        <tr>
+                            <td><a href="{{ base_url }}produits/{{ product.id }}">{{ product.name }}</a></td>
+                            <td>{{ product.category_name ?? '—' }}</td>
+                            <td class="num">{{ product.price|number_format(2, ',', ' ') }} Ar</td>
+                            <td class="num">{{ product.stock }}</td>
+                            {% if can_update %}<td><div class="row-actions"><a class="button secondary small" href="{{ base_url }}produits/{{ product.id }}/modifier" aria-label="Modifier {{ product.name }}">Modifier</a></div></td>{% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <nav class="pagination" aria-label="Pagination des produits">
+            <p class="hint">Produits {{ first|default(1) }} à {{ last|default(total) }} sur {{ total }} · page {{ page }} sur {{ totalPages }}</p>
+            {% if totalPages > 1 %}
+                <div class="actions">
+                    {% if page > 1 %}<a class="button secondary" rel="prev" href="{{ base_url }}produits?page={{ page - 1 }}">Précédent</a>{% else %}<span class="button secondary" aria-disabled="true">Précédent</span>{% endif %}
+                    {% if page < totalPages %}<a class="button secondary" rel="next" href="{{ base_url }}produits?page={{ page + 1 }}">Suivant</a>{% else %}<span class="button secondary" aria-disabled="true">Suivant</span>{% endif %}
+                </div>
+            {% endif %}
+        </nav>
     {% endif %}
-</div>
+</section>
 {% endblock %}
