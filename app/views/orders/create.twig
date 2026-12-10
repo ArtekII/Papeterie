@@ -1,0 +1,65 @@
+{% extends 'orders/layout.twig' %}
+{% block title %}Nouvelle commande — Papeterie{% endblock %}
+{% block page_heading %}Nouvelle commande{% endblock %}
+{% block order_content %}
+<p class="order-intro">Choisissez un client et ajoutez les produits de sa commande.</p>
+{% if errors %}
+<div class="order-alert error" role="alert" tabindex="-1">
+    <strong>{{ errors|length }} erreur(s) à corriger avant d’enregistrer.</strong>
+    <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if clients is empty or products is empty %}
+<div class="order-panel">
+    <h2>Des données sont nécessaires</h2>
+    <p>La création nécessite au moins un client et un produit actifs.</p>
+    <a class="button secondary" href="{{ base_url }}clients">Consulter les clients</a>
+</div>
+{% else %}
+<form method="post" action="{{ base_url }}commandes" id="order-form">
+    <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
+    <section class="order-panel">
+        <h2>Informations de la commande</h2>
+        <div class="order-info-grid">
+            <div><label for="client_id">Client <span aria-hidden="true">*</span></label>
+                <select id="client_id" name="client_id" required>
+                    <option value="">Sélectionner un client</option>
+                    {% for client in clients %}<option value="{{ client.id }}" {% if client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div><span class="field-label">Statut initial</span><span class="draft-badge">Brouillon</span>
+                <p class="order-hint">Le stock n’est pas réservé ni diminué à la création.</p>
+            </div>
+        </div>
+    </section>
+    <section class="order-panel">
+        <div class="section-heading"><div><h2>Lignes de commande</h2><p class="order-hint">Un produit par ligne. Regroupez les quantités d’un même produit.</p></div><span class="order-hint">100 lignes maximum</span></div>
+        <div class="table-scroll">
+            <table class="order-table">
+                <thead><tr><th scope="col">Produit</th><th scope="col">Quantité</th><th scope="col">Prix unitaire</th><th scope="col">Montant</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody id="order-lines">
+                {% for line in lines %}
+                    <tr class="order-line">
+                        <td><label class="sr-only" for="product-{{ loop.index0 }}">Produit ligne {{ loop.index }}</label>
+                            <select id="product-{{ loop.index0 }}" name="lines[{{ loop.index0 }}][product_id]" class="product-select" required>
+                                <option value="">Sélectionner un produit</option>
+                                {% for product in products %}<option value="{{ product.id }}" data-price="{{ product.price }}" {% if line.product_id == product.id %}selected{% endif %}>{{ product.name }} — {{ product.price|number_format(2, ',', ' ') }} Ar</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td><label class="sr-only" for="quantity-{{ loop.index0 }}">Quantité ligne {{ loop.index }}</label><input id="quantity-{{ loop.index0 }}" class="quantity-input" name="lines[{{ loop.index0 }}][quantity]" type="number" min="1" max="1000000" step="1" value="{{ line.quantity }}" required></td>
+                        <td class="unit-preview">—</td><td class="line-preview">—</td>
+                        <td><button type="button" class="remove-line text-button" hidden>Retirer</button></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <button type="submit" name="action" value="add_line" class="button secondary" id="add-line" formnovalidate>+ Ajouter une ligne</button>
+        <div class="order-summary" aria-live="polite"><span>Total estimé</span><strong id="order-total">Calculé à l’enregistrement</strong></div>
+        <p class="order-hint">Les prix et le total définitifs sont recalculés par le serveur lors de l’enregistrement.</p>
+    </section>
+    <div class="order-actions"><button type="submit" name="action" value="save" class="button primary">Enregistrer la commande</button><a class="button secondary" href="{{ base_url }}compte">Annuler</a></div>
+</form>
+<script src="{{ base_url }}js/orders.js" defer></script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends 'orders/layout.twig' %}
+{% block title %}Commande n° {{ order.id }} — Papeterie{% endblock %}
+{% block page_heading %}Commande n° {{ order.id }}{% endblock %}
+{% block order_content %}
+{% if created %}<div class="order-alert success" role="status">Commande enregistrée avec succès.</div>{% endif %}
+<section class="order-panel">
+    <div class="section-heading"><h2>{{ client_name }}</h2><span class="draft-badge">{{ order.status == 'draft' ? 'Brouillon' : order.status }}</span></div>
+    <p class="order-hint">Créée le {{ order.ordered_at|date('d/m/Y à H:i') }} · Commande n° {{ order.id }}</p>
+    <div class="table-scroll"><table class="order-table">
+        <thead><tr><th scope="col">Produit</th><th scope="col">Quantité</th><th scope="col">Prix unitaire</th><th scope="col">Montant</th></tr></thead>
+        <tbody>{% for line in lines %}<tr><td>{{ line.product_name }}</td><td>{{ line.quantity }}</td><td>{{ line.unit_price|number_format(2, ',', ' ') }} Ar</td><td>{{ line.line_total|number_format(2, ',', ' ') }} Ar</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="order-summary"><span>Total de la commande</span><strong>{{ order.total|number_format(2, ',', ' ') }} Ar</strong></div>
+    {% if order.status == 'draft' %}<p class="order-hint">Cette commande est un brouillon. Le stock n’a pas été diminué.</p>{% endif %}
+</section>
+<div class="order-actions"><a class="button primary" href="{{ base_url }}commandes/nouvelle">Créer une autre commande</a><a class="button secondary" href="{{ base_url }}compte">Mon compte</a></div>
+{% endblock %}
