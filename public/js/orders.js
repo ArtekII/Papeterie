@@ -2,6 +2,7 @@
 (() => {
     const form = document.getElementById('order-form');
     if (!form) return;
+    const snapshots = JSON.parse(form.dataset.prices || '{}');
     const body = document.getElementById('order-lines');
     const add = document.getElementById('add-line');
     const format = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -21,9 +22,10 @@
             row.querySelectorAll('label')[1].textContent = `Quantité ligne ${index + 1}`;
             const remove = row.querySelector('.remove-line');
             remove.hidden = false;
+            remove.value = String(index);
             remove.disabled = rows.length === 1;
             remove.setAttribute('aria-label', `Retirer la ligne ${index + 1}`);
-            const price = Number(select.selectedOptions[0]?.dataset.price);
+            const price = Number(snapshots[select.value] ?? select.selectedOptions[0]?.dataset.price);
             const quantity = Number(input.value);
             const valid = select.value && Number.isFinite(price) && price >= 0;
             const amount = valid && Number.isInteger(quantity) && quantity > 0 ? Math.round(price * 100) * quantity : 0;
@@ -46,7 +48,10 @@
     });
     body.addEventListener('click', (event) => {
         const button = event.target.closest('.remove-line');
-        if (button && body.children.length > 1) { button.closest('tr').remove(); update(); }
+        if (button) {
+            event.preventDefault();
+            if (body.children.length > 1) { button.closest('tr').remove(); update(); }
+        }
     });
     form.addEventListener('input', update);
     form.addEventListener('change', update);

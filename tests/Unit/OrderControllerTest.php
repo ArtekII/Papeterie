@@ -66,7 +66,7 @@ class OrderControllerTest extends TestCase
 
     private function controller(): OrderController
     {
-        return new OrderController($this->app, $this->db, $this->session, new Config(['app' => ['base_url' => '/shop']]), $this->creator());
+        return new OrderController($this->app, $this->db, $this->session, new Config(['app' => ['base_url' => '/shop']]), $this->creator(), new Permissions());
     }
 
     /** @param array<string,mixed> $data */
@@ -211,5 +211,162 @@ class OrderControllerTest extends TestCase
         self::assertStringContainsString('action="/shop/commandes"', $html);
         self::assertStringContainsString('/shop/css/orders.css', $html);
         self::assertStringContainsString('lines[0][product_id]', $html);
+    }
+
+    private function draft(): int
+    {
+        return $this->creator()->create(1, '1', [['product_id' => '1', 'quantity' => '2']]);
+    }
+
+    public function testUpdateRecalculatesAfterQuantityAdditionAndRemoval(): void
+    {
+        $id = $this->draft();
+        $this->db->exec('UPDATE products SET price = 999 WHERE id = 1');
+        $this->request(['client_id' => '999', 'user_id' => '999', 'status' => 'delivered', 'total' => '-1', 'lines' => [
+            ['product_id' => '1', 'quantity' => '3', 'unit_price' => '999'], ['product_id' => '2', 'quantity' => '2'],
+        ]]);
+        $this->controller()->update($id);
+        self::assertSame(303, $this->response->status());
+        self::assertSame('/shop/commandes/' . $id, $this->response->getHeader('Location'));
+        $order = $this->db->fetchRow('SELECT * FROM orders WHERE id = ?', [$id]);
+        self::assertNotNull($order);
+        self::assertEquals(40.20, $order['total']);
+        self::assertSame('draft', $order['status']);
+        self::assertSame(1, (int) $order['user_id']);
+        self::assertSame(1, (int) $order['client_id']);
+        $lines = $this->db->fetchAll('SELECT * FROM order_lines WHERE order_id = ? ORDER BY id', [$id]);
+        self::assertCount(2, $lines);
+        self::assertEquals(0.10, $lines[0]['unit_price']);
+        self::assertEquals(0.30, $lines[0]['line_total']);
+        $this->creator()->update(1, $id, [['product_id' => '2', 'quantity' => '1']]);
+        $order = $this->db->fetchRow('SELECT * FROM orders WHERE id = ?', [$id]);
+        self::assertNotNull($order);
+        self::assertEquals(19.95, $order['total']);
+        self::assertCount(1, $this->db->fetchAll('SELECT * FROM order_lines WHERE order_id = ?', [$id]));
+        $product = $this->db->fetchRow('SELECT stock FROM products WHERE id = 1');
+        self::assertNotNull($product);
+        self::assertSame(10, (int) $product['stock']);
+    }
+
+    public function testInvalidUpdateLeavesOriginalLinesAndTotalUntouched(): void
+    {
+        $id = $this->draft();
+        foreach ([[], [['product_id' => '1', 'quantity' => '0']], [['product_id' => '999', 'quantity' => '1']],
+            [['product_id' => '1', 'quantity' => '1'], ['product_id' => '1', 'quantity' => '2']]] as $rows) {
+            $this->request(['lines' => $rows]);
+            $this->controller()->update($id);
+            self::assertSame(422, $this->response->status());
+            self::assertTrue($this->rendered['editing']);
+            $order = $this->db->fetchRow('SELECT total FROM orders WHERE id = ?', [$id]);
+            self::assertNotNull($order);
+            self::assertEquals(0.20, $order['total']);
+            $line = $this->db->fetchRow('SELECT quantity FROM order_lines WHERE order_id = ?', [$id]);
+            self::assertNotNull($line);
+            self::assertSame(2, (int) $line['quantity']);
+        }
+    }
+
+    public function testUserCannotEditAnotherUsersOrderEvenWithForgedOwner(): void
+    {
+        $id = $this->draft();
+        $this->db->exec("INSERT INTO users (name,email,password_hash) VALUES ('Bob','bob@test.local','unused')");
+        $this->actorId = 2;
+        $this->controller()->show($id);
+        self::assertFalse($this->rendered['can_edit']);
+        $this->controller()->edit($id);
+        self::assertSame(403, $this->response->status());
+        $this->request(['user_id' => '1', 'lines' => [['product_id' => '1', 'quantity' => '20']]]);
+        $this->controller()->update($id);
+        self::assertSame(403, $this->response->status());
+        $order = $this->db->fetchRow('SELECT total FROM orders WHERE id = ?', [$id]);
+        self::assertNotNull($order);
+        self::assertEquals(0.20, $order['total']);
+        try {
+            $this->creator()->update(2, $id, [['product_id' => '1', 'quantity' => '20']]);
+            self::fail('Ownership must be checked inside the transaction');
+        } catch (DomainException $exception) { self::assertSame(403, $exception->getCode()); }
+    }
+
+    public function testManagersAndAdminsCanUpdateOtherUsersDrafts(): void
+    {
+        $id = $this->draft();
+        $this->db->exec("INSERT INTO users (name,email,password_hash) VALUES ('Bob','bob@test.local','unused')");
+        foreach (['manager', 'admin'] as $role) {
+            $this->db->runQuery('UPDATE users SET role = ? WHERE id = 2', [$role]);
+            $this->actorId = 2;
+            $this->controller()->edit($id);
+            self::assertTrue($this->rendered['editing']);
+            $this->request(['lines' => [['product_id' => '1', 'quantity' => '5']]]);
+            $this->controller()->update($id);
+            self::assertSame(303, $this->response->status());
+        }
+        $order = $this->db->fetchRow('SELECT * FROM orders WHERE id = ?', [$id]);
+        self::assertNotNull($order);
+        self::assertSame(1, (int) $order['user_id']);
+        self::assertEquals(0.50, $order['total']);
+    }
+
+    public function testNonDraftDeletedAndMissingOrdersCannotBeEdited(): void
+    {
+        $id = $this->draft();
+        foreach (['validated', 'delivered', 'cancelled'] as $status) {
+            $this->db->runQuery('UPDATE orders SET status = ? WHERE id = ?', [$status, $id]);
+            $this->request(['lines' => [['product_id' => '1', 'quantity' => '8']]]);
+            $this->controller()->update($id);
+            self::assertSame(409, $this->response->status());
+            $this->controller()->edit($id);
+            self::assertSame(409, $this->response->status());
+        }
+        $this->db->exec("UPDATE orders SET status = 'draft', deleted_at = '2026-12-10'");
+        $this->controller()->update($id);
+        self::assertSame(404, $this->response->status());
+        $this->controller()->edit(999);
+        self::assertSame(404, $this->response->status());
+    }
+
+    public function testFailedLineUpdateRollsBackTotalAndEarlierLines(): void
+    {
+        $id = $this->creator()->create(1, '1', [['product_id' => '1', 'quantity' => '1'], ['product_id' => '2', 'quantity' => '1']]);
+        $this->db->exec("CREATE TRIGGER fail_update BEFORE UPDATE ON order_lines WHEN NEW.product_id = 2 BEGIN SELECT RAISE(ABORT, 'test failure'); END");
+        try {
+            $this->creator()->update(1, $id, [['product_id' => '1', 'quantity' => '8'], ['product_id' => '2', 'quantity' => '8']]);
+            self::fail('Update should fail');
+        } catch (PDOException $exception) {
+            $order = $this->db->fetchRow('SELECT total FROM orders WHERE id = ?', [$id]);
+            self::assertNotNull($order);
+            self::assertEquals(20.05, $order['total']);
+            foreach ($this->db->fetchAll('SELECT quantity FROM order_lines WHERE order_id = ?', [$id]) as $line) {
+                self::assertSame(1, (int) $line['quantity']);
+            }
+            self::assertFalse($this->db->inTransaction());
+        }
+    }
+
+    public function testEditUsesHistoricalPricesAndSupportsNoJavascriptActions(): void
+    {
+        $id = $this->draft();
+        $this->db->exec("UPDATE products SET price = 999, deleted_at = '2026-12-10' WHERE id = 1");
+        $this->controller()->edit($id);
+        self::assertEquals(0.10, $this->rendered['price_snapshots'][1]);
+        self::assertCount(2, $this->rendered['products']);
+        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $html = $twig->render('orders/create.twig', $this->rendered + [
+            'base_url' => '/shop/', 'csp_nonce' => 'nonce', 'permissions' => (new Permissions())->forRole('user'),
+            'authenticated' => true, 'logout_csrf' => 'token', 'form_csrf' => 'token',
+        ]);
+        self::assertStringContainsString('action="/shop/commandes/' . $id . '"', $html);
+        self::assertStringContainsString('Enregistrer les modifications', $html);
+        self::assertStringContainsString('name="remove_line"', $html);
+        $this->request(['action' => 'add_line', 'lines' => [['product_id' => '1', 'quantity' => '2']]]);
+        $this->controller()->update($id);
+        self::assertCount(2, $this->rendered['lines']);
+        $this->request(['remove_line' => '0', 'lines' => [['product_id' => '1', 'quantity' => '2'], ['product_id' => '2', 'quantity' => '3']]]);
+        $this->controller()->update($id);
+        self::assertCount(1, $this->rendered['lines']);
+        self::assertSame('2', $this->rendered['lines'][0]['product_id']);
+        $this->creator()->update(1, $id, [['product_id' => '1', 'quantity' => '4']]);
+        $order = $this->db->fetchRow('SELECT total FROM orders WHERE id = ?', [$id]);
+        self::assertNotNull($order);
+        self::assertEquals(0.40, $order['total']);
     }
 }

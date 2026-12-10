@@ -29,17 +29,60 @@ class OrderCreator
     /** @param list<array{product_id:string,quantity:string}> $rows */
     public function create(int $userId, string $clientId, array $rows): int
     {
+        return $this->write($userId, $clientId, $rows, null);
+    }
+
+    /** @param list<array{product_id:string,quantity:string}> $rows */
+    public function update(int $userId, int $orderId, array $rows): void
+    {
+        $this->write($userId, '', $rows, $orderId);
+    }
+
+    public function editable(int $userId, int $orderId): Order
+    {
+        $order = new Order($this->db);
+        $order->find($orderId);
+        if (!$order->isHydrated() || $order->deleted_at !== null) {
+            throw new DomainException('Commande introuvable.', 404);
+        }
+        $user = (new User($this->db))->activeById($userId);
+        if ($user === null || !$this->permissions->canUpdateOrder($user->role, $userId, (int) $order->user_id)) {
+            throw new DomainException('Accès interdit.', 403);
+        }
+        if ($order->status !== 'draft') {
+            throw new DomainException('Seules les commandes en brouillon peuvent être modifiées.', 409);
+        }
+        return $order;
+    }
+
+    /** @param list<array{product_id:string,quantity:string}> $rows */
+    private function write(int $userId, string $clientId, array $rows, ?int $orderId): int
+    {
         $this->db->beginTransaction();
         try {
             $user = (new User($this->db))->activeById($userId);
             if ($user === null || !$this->permissions->allows($user->role, 'orders.create')) {
-                throw new DomainException('Utilisateur non autorisé.');
+                throw new DomainException('Utilisateur non autorisé.', 403);
+            }
+            $order = $orderId !== null ? $this->editable($userId, $orderId) : new Order($this->db);
+            /** @var array<int, OrderLine> $existing */
+            $existing = [];
+            if ($orderId !== null) {
+                /** @var list<OrderLine> $storedLines */
+                $storedLines = (new OrderLine($this->db))->eq('order_id', $orderId)->findAll();
+                foreach ($storedLines as $stored) {
+                    $existing[(int) $stored->product_id] = $stored;
+                }
             }
             $errors = [];
-            $client = new Client($this->db);
-            $id = filter_var($clientId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($id === false || !$client->find($id)->isHydrated() || $client->deleted_at !== null) {
-                $errors[] = 'Sélectionnez un client existant et actif.';
+            if ($orderId === null) {
+                $client = new Client($this->db);
+                $id = filter_var($clientId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if ($id === false || !$client->find($id)->isHydrated() || $client->deleted_at !== null) {
+                    $errors[] = 'Sélectionnez un client existant et actif.';
+                } else {
+                    $order->client_id = (int) $client->id;
+                }
             }
             if (count($rows) < 1 || count($rows) > 100) {
                 $errors[] = 'La commande doit contenir entre 1 et 100 lignes.';
@@ -52,7 +95,7 @@ class OrderCreator
                 $productId = filter_var($row['product_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
                 $quantity = filter_var($row['quantity'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000000]]);
                 $product = new Product($this->db);
-                if ($productId === false || !$product->find($productId)->isHydrated() || $product->deleted_at !== null) {
+                if ($productId === false || !$product->find($productId)->isHydrated() || ($product->deleted_at !== null && !isset($existing[$productId]))) {
                     $errors[] = "Ligne {$number} : sélectionnez un produit actif.";
                     continue;
                 }
@@ -66,7 +109,7 @@ class OrderCreator
                 }
                 $seen[$productId] = true;
                 // Calculate in hundredths; never accept a price or total from the browser.
-                $price = (string) $product->price;
+                $price = isset($existing[$productId]) ? (string) $existing[$productId]->unit_price : (string) $product->price;
                 if (!preg_match('/^([0-9]{1,10})(?:\.([0-9]{1,2}))?$/D', $price, $matches)) {
                     $errors[] = "Ligne {$number} : le prix enregistré pour ce produit est invalide.";
                     continue;
@@ -83,21 +126,29 @@ class OrderCreator
             if ($errors !== []) {
                 throw new OrderValidationException($errors);
             }
-            $order = new Order($this->db);
-            $order->client_id = (int) $client->id;
-            $order->user_id = $userId;
-            $order->status = 'draft';
-            $order->ordered_at = date('Y-m-d H:i:s');
             $order->total = self::decimal($total);
-            $order->insert();
+            $order->updated_at = date('Y-m-d H:i:s');
+            if ($orderId === null) {
+                $order->user_id = $userId;
+                $order->status = 'draft';
+                $order->ordered_at = date('Y-m-d H:i:s');
+                $order->insert();
+            } else {
+                $order->save();
+            }
             foreach ($lines as $data) {
-                $line = new OrderLine($this->db);
+                $line = $existing[$data['product_id']] ?? new OrderLine($this->db);
                 $line->order_id = (int) $order->id;
                 $line->product_id = $data['product_id'];
                 $line->quantity = $data['quantity'];
                 $line->unit_price = self::decimal($data['unit']);
                 $line->line_total = self::decimal($data['amount']);
-                $line->insert();
+                $line->updated_at = date('Y-m-d H:i:s');
+                $line->save();
+                unset($existing[$data['product_id']]);
+            }
+            foreach ($existing as $removed) {
+                $removed->delete();
             }
             $this->db->commit();
             return (int) $order->id;

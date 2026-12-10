@@ -2,6 +2,7 @@
 {% block title %}Commande n° {{ order.id }} — Papeterie{% endblock %}
 {% block page_heading %}Commande n° {{ order.id }}{% endblock %}
 {% block order_content %}
+{% if updated %}<div class="order-alert success" role="status">Lignes mises à jour et total recalculé.</div>{% endif %}
 {% if created %}<div class="order-alert success" role="status">Commande enregistrée avec succès.</div>{% endif %}
 <section class="order-panel">
     <div class="section-heading"><h2>{{ client_name }}</h2><span class="draft-badge">{{ order.status == 'draft' ? 'Brouillon' : order.status }}</span></div>
@@ -13,5 +14,5 @@
     <div class="order-summary"><span>Total de la commande</span><strong>{{ order.total|number_format(2, ',', ' ') }} Ar</strong></div>
     {% if order.status == 'draft' %}<p class="order-hint">Cette commande est un brouillon. Le stock n’a pas été diminué.</p>{% endif %}
 </section>
-<div class="order-actions"><a class="button primary" href="{{ base_url }}commandes/nouvelle">Créer une autre commande</a><a class="button secondary" href="{{ base_url }}compte">Mon compte</a></div>
+<div class="order-actions">{% if can_edit %}<a class="button secondary" href="{{ base_url }}commandes/{{ order.id }}/modifier">Modifier les lignes</a>{% endif %}<a class="button primary" href="{{ base_url }}commandes/nouvelle">Créer une autre commande</a><a class="button secondary" href="{{ base_url }}compte">Mon compte</a></div>
 {% endblock %}

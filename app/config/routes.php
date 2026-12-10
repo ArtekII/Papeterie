@@ -31,6 +31,8 @@ $router->group('', function (Router $router) use ($guard) {
 
         $router->get('/commandes/nouvelle', [OrderController::class, 'create'])->addMiddleware($guard->requiring('orders.create'));
         $router->post('/commandes', [OrderController::class, 'store'])->addMiddleware($guard->requiring('orders.create'));
+        $router->get('/commandes/@id:[0-9]+/modifier', [OrderController::class, 'edit'])->addMiddleware($guard->requiring('orders.update_own'));
+        $router->post('/commandes/@id:[0-9]+', [OrderController::class, 'update'])->addMiddleware($guard->requiring('orders.update_own'));
         $router->get('/commandes/@id:[0-9]+', [OrderController::class, 'show'])->addMiddleware($guard->requiring('orders.view'));
 
         $router->get('/clients', [ClientController::class, 'index'])->addMiddleware($guard->requiring('clients.view'));

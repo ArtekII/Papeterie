@@ -1,34 +1,36 @@
 {% extends 'orders/layout.twig' %}
-{% block title %}Nouvelle commande — Papeterie{% endblock %}
-{% block page_heading %}Nouvelle commande{% endblock %}
+{% block title %}{{ editing ? 'Modifier la commande n° ' ~ order_id : 'Nouvelle commande' }} — Papeterie{% endblock %}
+{% block page_heading %}{{ editing ? 'Modifier la commande n° ' ~ order_id : 'Nouvelle commande' }}{% endblock %}
 {% block order_content %}
-<p class="order-intro">Choisissez un client et ajoutez les produits de sa commande.</p>
+<p class="order-intro">{{ editing ? 'Ajoutez, retirez des produits ou ajustez les quantités, puis enregistrez les modifications.' : 'Choisissez un client et ajoutez les produits de sa commande.' }}</p>
 {% if errors %}
 <div class="order-alert error" role="alert" tabindex="-1">
     <strong>{{ errors|length }} erreur(s) à corriger avant d’enregistrer.</strong>
     <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
-{% if clients is empty or products is empty %}
+{% if not editing and (clients is empty or products is empty) %}
 <div class="order-panel">
     <h2>Des données sont nécessaires</h2>
     <p>La création nécessite au moins un client et un produit actifs.</p>
     <a class="button secondary" href="{{ base_url }}clients">Consulter les clients</a>
 </div>
 {% else %}
-<form method="post" action="{{ base_url }}commandes" id="order-form">
+<form method="post" action="{{ base_url }}commandes{{ editing ? '/' ~ order_id : '' }}" id="order-form" data-prices="{{ price_snapshots|json_encode }}">
     <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
     <section class="order-panel">
         <h2>Informations de la commande</h2>
         <div class="order-info-grid">
-            <div><label for="client_id">Client <span aria-hidden="true">*</span></label>
+            <div>{% if editing %}<span class="field-label">Client</span>{% else %}<label for="client_id">Client <span aria-hidden="true">*</span></label>{% endif %}
+                {% if editing %}<p>{{ client_name }}</p>{% else %}
                 <select id="client_id" name="client_id" required>
                     <option value="">Sélectionner un client</option>
                     {% for client in clients %}<option value="{{ client.id }}" {% if client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}
                 </select>
+                {% endif %}
             </div>
-            <div><span class="field-label">Statut initial</span><span class="draft-badge">Brouillon</span>
-                <p class="order-hint">Le stock n’est pas réservé ni diminué à la création.</p>
+            <div><span class="field-label">{{ editing ? 'Statut' : 'Statut initial' }}</span><span class="draft-badge">Brouillon</span>
+                <p class="order-hint">Le stock n’est pas réservé ni diminué pour un brouillon.</p>
             </div>
         </div>
     </section>
@@ -43,12 +45,12 @@
                         <td><label class="sr-only" for="product-{{ loop.index0 }}">Produit ligne {{ loop.index }}</label>
                             <select id="product-{{ loop.index0 }}" name="lines[{{ loop.index0 }}][product_id]" class="product-select" required>
                                 <option value="">Sélectionner un produit</option>
-                                {% for product in products %}<option value="{{ product.id }}" data-price="{{ product.price }}" {% if line.product_id == product.id %}selected{% endif %}>{{ product.name }} — {{ product.price|number_format(2, ',', ' ') }} Ar</option>{% endfor %}
+                                {% for product in products %}<option value="{{ product.id }}" data-price="{{ price_snapshots[product.id]|default(product.price) }}" {% if line.product_id == product.id %}selected{% endif %}>{{ product.name }} — {{ price_snapshots[product.id]|default(product.price)|number_format(2, ',', ' ') }} Ar</option>{% endfor %}
                             </select>
                         </td>
                         <td><label class="sr-only" for="quantity-{{ loop.index0 }}">Quantité ligne {{ loop.index }}</label><input id="quantity-{{ loop.index0 }}" class="quantity-input" name="lines[{{ loop.index0 }}][quantity]" type="number" min="1" max="1000000" step="1" value="{{ line.quantity }}" required></td>
                         <td class="unit-preview">—</td><td class="line-preview">—</td>
-                        <td><button type="button" class="remove-line text-button" hidden>Retirer</button></td>
+                        <td><button type="{{ editing ? 'submit' : 'button' }}" name="remove_line" value="{{ loop.index0 }}" class="remove-line text-button" {% if editing %}formnovalidate{% else %}hidden{% endif %}>Retirer</button></td>
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -56,9 +58,9 @@
         </div>
         <button type="submit" name="action" value="add_line" class="button secondary" id="add-line" formnovalidate>+ Ajouter une ligne</button>
         <div class="order-summary" aria-live="polite"><span>Total estimé</span><strong id="order-total">Calculé à l’enregistrement</strong></div>
-        <p class="order-hint">Les prix et le total définitifs sont recalculés par le serveur lors de l’enregistrement.</p>
+        <p class="order-hint">{{ editing ? "Les prix des produits déjà présents sont conservés. Les nouveaux produits prennent leur prix actuel. Le total est recalculé à l’enregistrement." : "Les prix et le total définitifs sont recalculés par le serveur lors de l’enregistrement." }}</p>
     </section>
-    <div class="order-actions"><button type="submit" name="action" value="save" class="button primary">Enregistrer la commande</button><a class="button secondary" href="{{ base_url }}compte">Annuler</a></div>
+    <div class="order-actions"><button type="submit" name="action" value="save" class="button primary">{{ editing ? 'Enregistrer les modifications' : 'Enregistrer la commande' }}</button><a class="button secondary" href="{{ base_url }}{{ editing ? 'commandes/' ~ order_id : 'compte' }}">Annuler</a></div>
 </form>
 <script src="{{ base_url }}js/orders.js" defer></script>
 {% endif %}

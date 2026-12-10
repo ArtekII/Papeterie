@@ -8,6 +8,7 @@ use flight\ActiveRecord;
 use flight\database\SimplePdo;
 
 /**
+ * @property string|null $updated_at
  * @property int $id
  * @property int $order_id
  * @property int $product_id

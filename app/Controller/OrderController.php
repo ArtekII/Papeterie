@@ -10,6 +10,7 @@ use App\Model\OrderLine;
 use App\Model\Product;
 use App\Model\User;
 use App\Utils\Config;
+use App\Utils\Permissions;
 use DomainException;
 use App\Utils\OrderCreator;
 use App\Utils\OrderValidationException;
@@ -27,16 +28,19 @@ class OrderController
     private $session;
     /** @var Config */
     private $config;
+    /** @var Permissions */
+    private $permissions;
     /** @var OrderCreator */
     private $creator;
 
-    public function __construct(Engine $app, SimplePdo $db, Session $session, Config $config, OrderCreator $creator)
+    public function __construct(Engine $app, SimplePdo $db, Session $session, Config $config, OrderCreator $creator, Permissions $permissions)
     {
         $this->app = $app;
         $this->db = $db;
         $this->session = $session;
         $this->config = $config;
         $this->creator = $creator;
+        $this->permissions = $permissions;
     }
 
     public function create(): void
@@ -48,16 +52,7 @@ class OrderController
     {
         $data = $this->app->request()->data;
         $clientId = is_string($data['client_id']) ? $data['client_id'] : '';
-        $rawRows = $data['lines'];
-        $rows = [];
-        if (is_array($rawRows)) {
-            foreach (array_slice(array_values($rawRows), 0, 101) as $row) {
-                $rows[] = [
-                    'product_id' => is_array($row) && is_string($row['product_id'] ?? null) ? $row['product_id'] : '',
-                    'quantity' => is_array($row) && is_string($row['quantity'] ?? null) ? $row['quantity'] : '',
-                ];
-            }
-        }
+        $rows = $this->inputRows();
         if ($data['action'] === 'add_line' && count($rows) < 100) {
             $rows[] = ['product_id' => '', 'quantity' => '1'];
             $this->form($clientId, $rows);
@@ -83,6 +78,83 @@ class OrderController
         $this->app->response()->header('Location', $this->config->baseUrl() . 'commandes/' . $id);
     }
 
+    public function edit(int $id): void
+    {
+        $order = $this->editable($id);
+        if ($order === null) { return; }
+        $rows = [];
+        /** @var list<OrderLine> $lines */
+        $lines = (new OrderLine($this->db))->eq('order_id', $id)->findAll();
+        foreach ($lines as $line) {
+            $rows[] = ['product_id' => (string) $line->product_id, 'quantity' => (string) $line->quantity];
+        }
+        $this->form((string) $order->client_id, $rows, [], $order);
+    }
+
+    public function update(int $id): void
+    {
+        $order = $this->editable($id);
+        if ($order === null) { return; }
+        $rows = $this->inputRows();
+        $data = $this->app->request()->data;
+        if ($data['action'] === 'add_line' && count($rows) < 100) {
+            $rows[] = ['product_id' => '', 'quantity' => '1'];
+            $this->form((string) $order->client_id, $rows, [], $order);
+            return;
+        }
+        $remove = $data['remove_line'];
+        if (is_string($remove) && ctype_digit($remove) && isset($rows[(int) $remove]) && count($rows) > 1) {
+            unset($rows[(int) $remove]);
+            $this->form((string) $order->client_id, array_values($rows), [], $order);
+            return;
+        }
+        try {
+            $this->creator->update((int) $this->session->get('user_id'), $id, $rows);
+        } catch (OrderValidationException $exception) {
+            $this->app->response()->status(422);
+            $this->form((string) $order->client_id, $rows, $exception->errors(), $order);
+            return;
+        } catch (DomainException $exception) {
+            $this->app->halt($exception->getCode(), $exception->getMessage());
+            return;
+        }
+        $this->session->set('order_updated', $id);
+        $this->app->response()->status(303);
+        $this->app->response()->header('Location', $this->config->baseUrl() . 'commandes/' . $id);
+    }
+
+    private function editable(int $id): ?Order
+    {
+        $userId = $this->session->get('user_id');
+        if (!is_int($userId)) {
+            $this->app->halt(403, 'Accès interdit.');
+            return null;
+        }
+        try {
+            return $this->creator->editable($userId, $id);
+        } catch (DomainException $exception) {
+            $this->app->halt($exception->getCode(), $exception->getMessage());
+            return null;
+        }
+    }
+
+    /** @return list<array{product_id:string,quantity:string}> */
+    private function inputRows(): array
+    {
+        $data = $this->app->request()->data;
+        $rawRows = $data['lines'];
+        $rows = [];
+        if (is_array($rawRows)) {
+            foreach (array_slice(array_values($rawRows), 0, 101) as $row) {
+                $rows[] = [
+                    'product_id' => is_array($row) && is_string($row['product_id'] ?? null) ? $row['product_id'] : '',
+                    'quantity' => is_array($row) && is_string($row['quantity'] ?? null) ? $row['quantity'] : '',
+                ];
+            }
+        }
+        return $rows;
+    }
+
     public function show(int $id): void
     {
         $order = new Order($this->db);
@@ -104,20 +176,46 @@ class OrderController
         }
         $created = $this->session->get('order_created') === $id;
         if ($created) { $this->session->delete('order_created'); }
+        $viewer = $this->viewer();
+        $canEdit = $viewer !== null && $order->status === 'draft'
+            && $this->permissions->canUpdateOrder($viewer->role, (int) $viewer->id, (int) $order->user_id);
+        $updated = $this->session->get('order_updated') === $id;
+        if ($updated) { $this->session->delete('order_updated'); }
         $this->app->render('orders/show', [
             'order' => $order, 'client_name' => $client->isHydrated() ? $client->name : 'Client indisponible',
-            'lines' => $rows, 'created' => $created, 'viewer' => $this->viewer(),
+            'lines' => $rows, 'created' => $created, 'updated' => $updated, 'can_edit' => $canEdit, 'viewer' => $viewer,
         ]);
     }
 
     /** @param list<array{product_id:string,quantity:string}> $rows
      * @param list<string> $errors
      */
-    private function form(string $clientId, array $rows, array $errors = []): void
+    private function form(string $clientId, array $rows, array $errors = [], ?Order $order = null): void
     {
+        $products = (new Product($this->db))->isNull('deleted_at')->findAll();
+        $snapshots = [];
+        if ($order !== null) {
+            /** @var list<OrderLine> $storedLines */
+            $storedLines = (new OrderLine($this->db))->eq('order_id', $order->id)->findAll();
+            $known = [];
+            /** @var Product $product */
+            foreach ($products as $product) { $known[(int) $product->id] = true; }
+            foreach ($storedLines as $line) {
+                $snapshots[(int) $line->product_id] = (string) $line->unit_price;
+                if (!isset($known[(int) $line->product_id])) {
+                    $product = new Product($this->db);
+                    $product->find($line->product_id);
+                    if ($product->isHydrated()) { $products[] = $product; }
+                }
+            }
+        }
+        $client = new Client($this->db);
+        if ($order !== null) { $client->find($order->client_id); }
         $this->app->render('orders/create', [
             'clients' => (new Client($this->db))->isNull('deleted_at')->findAll(),
-            'products' => (new Product($this->db))->isNull('deleted_at')->findAll(),
+            'products' => $products, 'editing' => $order !== null, 'order_id' => $order !== null ? $order->id : null,
+            'client_name' => $client->isHydrated() ? $client->name : 'Client indisponible',
+            'price_snapshots' => $snapshots,
             'client_id' => $clientId, 'lines' => $rows !== [] ? $rows : [['product_id' => '', 'quantity' => '1']], 'errors' => $errors, 'viewer' => $this->viewer(),
         ]);
     }
