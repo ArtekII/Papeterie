@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\Product;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\util\Collection;
@@ -104,16 +105,9 @@ class ProductController
             return;
         }
 
-        $now = date('Y-m-d H:i:s');
-        $this->db->insert('products', [
-            'category_id' => (int) $product['category_id'],
-            'name' => $product['name'],
-            'description' => $product['description'],
-            'price' => (float) $product['price'],
-            'stock' => (int) $product['stock'],
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        $record = new Product($this->db);
+        $this->assignProduct($record, $product);
+        $record->insert();
 
         $this->app->redirect($this->productsUrl());
     }
@@ -164,16 +158,25 @@ class ProductController
             return;
         }
 
-        $this->db->update('products', [
-            'category_id' => (int) $product['category_id'],
-            'name' => $product['name'],
-            'description' => $product['description'],
-            'price' => (float) $product['price'],
-            'stock' => (int) $product['stock'],
-            'updated_at' => date('Y-m-d H:i:s'),
-        ], 'id = ? AND deleted_at IS NULL', [$id]);
+        $record = (new Product($this->db))->activeById($id);
+        if ($record === null) {
+            $this->app->halt(404, 'Produit introuvable');
+            return;
+        }
+        $this->assignProduct($record, $product);
+        $record->save();
 
         $this->app->redirect($this->productsUrl());
+    }
+
+    /** @param array{name:string,category_id:string,description:?string,price:string,stock:string,id?:int} $data */
+    private function assignProduct(Product $product, array $data): void
+    {
+        $product->category_id = (int) $data['category_id'];
+        $product->name = $data['name'];
+        $product->description = $data['description'];
+        $product->price = $data['price'];
+        $product->stock = (int) $data['stock'];
     }
 
     private function findActiveProduct(int $id): ?Collection
@@ -241,12 +244,18 @@ class ProductController
         $data = $this->app->request()->data;
 
         return [
-            'name' => trim((string) ($data->name ?? '')),
-            'category_id' => trim((string) ($data->category_id ?? '')),
+            'name' => $this->inputString($data->name ?? null),
+            'category_id' => $this->inputString($data->category_id ?? null),
             'description' => $this->nullableString($data->description ?? null),
-            'price' => str_replace(',', '.', trim((string) ($data->price ?? ''))),
-            'stock' => trim((string) ($data->stock ?? '')),
+            'price' => str_replace(',', '.', $this->inputString($data->price ?? null)),
+            'stock' => $this->inputString($data->stock ?? null),
         ];
+    }
+
+    /** @param mixed $value */
+    private function inputString($value): string
+    {
+        return is_string($value) || is_int($value) || is_float($value) ? trim((string) $value) : '';
     }
 
     /**
@@ -254,7 +263,7 @@ class ProductController
      */
     private function nullableString($value): ?string
     {
-        $trimmed = trim((string) ($value ?? ''));
+        $trimmed = $this->inputString($value);
         if ($trimmed === '') {
             return null;
         }
@@ -294,13 +303,13 @@ class ProductController
             $errors['price'] = 'Le prix est obligatoire.';
         } elseif (!is_numeric($product['price'])) {
             $errors['price'] = 'Le prix doit être un nombre.';
-        } elseif ((float) $product['price'] < 0) {
-            $errors['price'] = 'Le prix ne peut pas être négatif.';
+        } elseif (!preg_match('/^[0-9]{1,10}(?:\.[0-9]{1,2})?$/D', $product['price'])) {
+            $errors['price'] = 'Le prix doit être positif ou nul, avec au maximum 2 décimales et 10 chiffres avant la virgule.';
         }
 
         if ($product['stock'] === '') {
             $errors['stock'] = 'Le stock est obligatoire.';
-        } elseif (filter_var($product['stock'], FILTER_VALIDATE_INT) === false) {
+        } elseif (filter_var($product['stock'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 2147483647]]) === false) {
             $errors['stock'] = 'Le stock doit être un nombre entier.';
         } elseif ((int) $product['stock'] < 0) {
             $errors['stock'] = 'Le stock ne peut pas être négatif.';
