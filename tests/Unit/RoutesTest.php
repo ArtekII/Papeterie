@@ -54,4 +54,31 @@ class RoutesTest extends TestCase
         self::assertSame(8, $clientRoutes);
         self::assertSame(7, $orderRoutes);
     }
+
+    public function testAllProductRoutesRequireAuthentication(): void
+    {
+        $app = new \flight\Engine();
+        $guard = new \App\Middleware\PermissionMiddleware(
+            $app, $this->createMock(\flight\Session::class),
+            new \flight\database\SimplePdo('sqlite::memory:'),
+            new \App\Utils\Config([]), new \App\Utils\Permissions()
+        );
+        $container = $this->createMock(\Dice\Dice::class);
+        $container->method('create')->with(\App\Middleware\PermissionMiddleware::class)->willReturn($guard);
+        $router = new Router();
+        require __DIR__ . '/../../app/config/routes.php';
+
+        $productRoutes = 0;
+        foreach ($router->getRoutes() as $route) {
+            if (strpos($route->pattern, '/produits') !== 0) {
+                continue;
+            }
+            $productRoutes++;
+            self::assertContains(AuthMiddleware::class, $route->middleware);
+            self::assertContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
+            self::assertInstanceOf(\App\Middleware\PermissionMiddleware::class, end($route->middleware));
+            self::assertSame(\App\Controller\ProductController::class, $route->callback[0]);
+        }
+        self::assertSame(6, $productRoutes);
+    }
 }

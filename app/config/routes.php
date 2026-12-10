@@ -12,6 +12,7 @@
 use App\Controller\ClientController;
 use App\Controller\OrderController;
 use App\Controller\HomeController;
+use App\Controller\ProductController;
 use App\Controller\AuthController;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
@@ -45,6 +46,13 @@ $router->group('', function (Router $router) use ($guard) {
         $router->post('/clients/@id:[0-9]+', [ClientController::class, 'update'])->addMiddleware($guard->requiring('clients.update'));
         $router->get('/clients/@id:[0-9]+/supprimer', [ClientController::class, 'deleteConfirm'])->addMiddleware($guard->requiring('clients.delete'));
         $router->post('/clients/@id:[0-9]+/supprimer', [ClientController::class, 'destroy'])->addMiddleware($guard->requiring('clients.delete'));
+
+        $router->get('/produits', [ProductController::class, 'index'])->addMiddleware($guard->requiring('products.view'));
+        $router->get('/produits/nouveau', [ProductController::class, 'create'])->addMiddleware($guard->requiring('products.create'));
+        $router->post('/produits', [ProductController::class, 'store'])->addMiddleware($guard->requiring('products.create'));
+        $router->get('/produits/@id:[0-9]+', [ProductController::class, 'show'])->addMiddleware($guard->requiring('products.view'));
+        $router->get('/produits/@id:[0-9]+/modifier', [ProductController::class, 'edit'])->addMiddleware($guard->requiring('products.update'));
+        $router->post('/produits/@id:[0-9]+', [ProductController::class, 'update'])->addMiddleware($guard->requiring('products.update'));
     }, [AuthMiddleware::class, CsrfMiddleware::class]);
 
     $router->get('/inscription', [AuthController::class, 'showRegister'])->addMiddleware($guard->requiring('auth.register'));

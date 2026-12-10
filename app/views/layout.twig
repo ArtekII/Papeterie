@@ -68,6 +68,8 @@
                 {% endif %}
                 {% if permissions['orders.view']|default(false) %}
                     <a href="{{ base_url }}commandes">Commandes</a>
+                {% if permissions['products.view']|default(false) %}
+                    <a href="{{ base_url }}produits">Produits</a>
                 {% endif %}
                 <form method="post" action="{{ base_url }}deconnexion">
                     <input type="hidden" name="csrf_token" value="{{ logout_csrf }}">
