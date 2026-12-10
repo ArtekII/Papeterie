@@ -1,0 +1,51 @@
+{% extends 'layout.twig' %}
+
+{% block title %}Produits — Papeterie{% endblock %}
+
+{% block body %}
+<div class="card">
+    <h1>Produits</h1>
+    <p class="muted">{{ total }} produit(s){% if permissions['products.create']|default(false) %} · <a href="{{ base_url }}produits/nouveau">Nouveau produit</a>{% endif %}</p>
+
+    {% if products is empty %}
+        <p>Aucun produit pour le moment.</p>
+    {% else %}
+        <table style="width:100%; border-collapse: collapse;">
+            <thead>
+                <tr>
+                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">#</th>
+                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">Nom</th>
+                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">Catégorie</th>
+                    <th style="text-align:right; padding: 0.5rem; border-bottom: 1px solid var(--border);">Prix</th>
+                    <th style="text-align:right; padding: 0.5rem; border-bottom: 1px solid var(--border);">Stock</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for product in products %}
+                    <tr>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ product.id }}</td>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">
+                            <a href="{{ base_url }}produits/{{ product.id }}">{{ product.name }}</a>
+                        </td>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ product.category_name ?? '-' }}</td>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border); text-align:right;">{{ product.price }}</td>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border); text-align:right;">{{ product.stock }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% if totalPages > 1 %}
+            <p class="muted" style="margin-top: 1rem;">
+                Page {{ page }} / {{ totalPages }}
+                {% if page > 1 %}
+                    · <a href="{{ base_url }}produits?page={{ page - 1 }}">Précédent</a>
+                {% endif %}
+                {% if page < totalPages %}
+                    · <a href="{{ base_url }}produits?page={{ page + 1 }}">Suivant</a>
+                {% endif %}
+            </p>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
