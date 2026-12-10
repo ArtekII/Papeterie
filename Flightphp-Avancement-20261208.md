@@ -57,11 +57,11 @@
 | Liste des produits avec leur catégorie | [X] | 2026-12-10 | … |
 | Détail d'un produit | [X] | 2026-12-10 | … |
 | Création et modification d'un produit (prix, stock, catégorie) | [X] | 2026-12-10 | … |
-| Droits : lecture pour l'utilisateur, écriture pour le gestionnaire | [ ] | … | … |
+| Droits : lecture pour l'utilisateur, écriture pour le gestionnaire | [X] | … | … |
 
 **Choix de modélisation justifiés (clés étrangères, contraintes sur le prix et le stock) :**
 
-…
+ Une catégorie regroupe plusieurs produits (1–N). category_id est une FK NOT NULL vers categories.id (ON UPDATE CASCADE, ON DELETE RESTRICT) : impossible de supprimer une catégorie utilisée. Un index sur category_id accélère la jointure. price et stock sont NOT NULL avec CHECK >= 0 : la base refuse les valeurs négatives, la validation PHP double ces règles pour les messages. La suppression logique (deleted_at) préserve l'historique
 
 ---
 
