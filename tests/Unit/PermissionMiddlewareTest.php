@@ -66,7 +66,7 @@ class PermissionMiddlewareTest extends TestCase
         foreach (['user', 'manager', 'admin', 'unknown'] as $role) {
             $this->db->runQuery('UPDATE users SET role = ?', [$role]);
             foreach ($router->getRoutes() as $route) {
-                if (strpos($route->pattern, '/clients') !== 0) { continue; }
+                if (strpos($route->pattern, '/clients') !== 0 && strpos($route->pattern, '/commandes') !== 0) { continue; }
                 $middleware = end($route->middleware);
                 self::assertInstanceOf(PermissionMiddleware::class, $middleware);
                 $canDelete = in_array($role, ['manager', 'admin'], true);

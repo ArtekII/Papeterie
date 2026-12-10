@@ -66,6 +66,8 @@
                 {% if permissions['clients.view']|default(false) %}
                     <a href="{{ base_url }}clients">Clients</a>
                 {% endif %}
+                {% if permissions['orders.view']|default(false) %}
+                    <a href="{{ base_url }}commandes">Commandes</a>
                 {% if permissions['products.view']|default(false) %}
                     <a href="{{ base_url }}produits">Produits</a>
                 {% endif %}

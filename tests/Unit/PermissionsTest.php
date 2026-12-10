@@ -16,7 +16,7 @@ class PermissionsTest extends TestCase
         $user = ['auth.logout', 'auth.reset_password', 'clients.view', 'clients.create', 'clients.update',
             'products.view', 'orders.view', 'orders.create', 'orders.update_own', 'profile.update', 'profile.change_password'];
         $manager = array_merge($user, ['clients.delete', 'products.create', 'products.update', 'products.delete',
-            'categories.manage', 'orders.update_all', 'orders.delete', 'dashboard.indicators', 'dashboard.charts']);
+            'categories.manage', 'orders.update_all', 'orders.delete', 'orders.cancel', 'dashboard.indicators', 'dashboard.charts']);
         $admin = array_merge($manager, ['users.view', 'users.manage', 'roles.assign', 'permissions.manage']);
         foreach (['guest' => $guest, 'user' => $user, 'manager' => $manager, 'admin' => $admin, 'unknown' => []] as $role => $allowed) {
             foreach ($permissions->forRole($role) as $permission => $value) {

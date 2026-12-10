@@ -10,6 +10,7 @@
  */
 
 use App\Controller\ClientController;
+use App\Controller\OrderController;
 use App\Controller\HomeController;
 use App\Controller\ProductController;
 use App\Controller\AuthController;
@@ -28,6 +29,14 @@ $router->group('', function (Router $router) use ($guard) {
     $router->group('', function (Router $router) use ($guard) {
         $router->get('/compte', [AuthController::class, 'account']);
         $router->post('/deconnexion', [AuthController::class, 'logout'])->addMiddleware($guard->requiring('auth.logout'));
+
+        $router->get('/commandes', [OrderController::class, 'index'])->addMiddleware($guard->requiring('orders.view'));
+        $router->get('/commandes/nouvelle', [OrderController::class, 'create'])->addMiddleware($guard->requiring('orders.create'));
+        $router->post('/commandes', [OrderController::class, 'store'])->addMiddleware($guard->requiring('orders.create'));
+        $router->get('/commandes/@id:[0-9]+/modifier', [OrderController::class, 'edit'])->addMiddleware($guard->requiring('orders.update_own'));
+        $router->post('/commandes/@id:[0-9]+', [OrderController::class, 'update'])->addMiddleware($guard->requiring('orders.update_own'));
+        $router->post('/commandes/@id:[0-9]+/statut', [OrderController::class, 'changeStatus'])->addMiddleware($guard->requiring('orders.update_own'));
+        $router->get('/commandes/@id:[0-9]+', [OrderController::class, 'show'])->addMiddleware($guard->requiring('orders.view'));
 
         $router->get('/clients', [ClientController::class, 'index'])->addMiddleware($guard->requiring('clients.view'));
         $router->get('/clients/nouveau', [ClientController::class, 'create'])->addMiddleware($guard->requiring('clients.create'));

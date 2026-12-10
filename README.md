@@ -50,5 +50,3 @@ Disponibles après application du seed, si leurs mots de passe n’ont pas été
 
 La connexion est accessible sur `/connexion` et l’inscription sur `/inscription`.
 Ces comptes sont réservés au développement local.
-
-

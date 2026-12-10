@@ -9,6 +9,9 @@ use flight\database\SimplePdo;
 
 /**
  * @property int $id
+ * @property string $name
+ * @property string $price
+ * @property int $stock
  * @property int $category_id
  * @property string $name
  * @property string|null $description

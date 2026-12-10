@@ -1,0 +1,31 @@
+{% extends 'layout.twig' %}
+{% block head %}
+<link rel="stylesheet" href="{{ base_url }}css/orders.css">
+{% endblock %}
+{% block body %}
+<div class="order-shell">
+    <aside class="order-sidebar" aria-label="Navigation principale">
+        <a class="order-brand" href="{{ base_url }}">Papeterie</a>
+        <nav>
+            <a href="{{ base_url }}">Accueil</a>
+            {% if permissions['clients.view']|default(false) %}<a href="{{ base_url }}clients">Clients</a>{% endif %}
+            <a class="active" href="{{ base_url }}commandes" aria-current="page">Commandes</a>
+            <a href="{{ base_url }}compte">Mon profil</a>
+        </nav>
+    </aside>
+    <div class="order-workspace">
+        <div class="order-topbar">
+            <h1>{% block page_heading %}Commandes{% endblock %}</h1>
+            <div class="order-user">
+                <span class="role-badge">{{ viewer.role == 'admin' ? 'Administrateur' : (viewer.role == 'manager' ? 'Gestionnaire' : 'Utilisateur') }}</span>
+                <span>{{ viewer.name }}</span>
+                <form method="post" action="{{ base_url }}deconnexion">
+                    <input type="hidden" name="csrf_token" value="{{ logout_csrf }}">
+                    <button class="text-button" type="submit">Se déconnecter</button>
+                </form>
+            </div>
+        </div>
+        {% block order_content %}{% endblock %}
+    </div>
+</div>
+{% endblock %}

@@ -26,6 +26,7 @@ class RoutesTest extends TestCase
         require __DIR__ . '/../../app/config/routes.php';
 
         $clientRoutes = 0;
+        $orderRoutes = 0;
         foreach ($router->getRoutes() as $route) {
             self::assertContains(SecurityHeadersMiddleware::class, $route->middleware);
             if (strpos($route->pattern, '/clients') === 0) {
@@ -35,11 +36,23 @@ class RoutesTest extends TestCase
                 self::assertInstanceOf(\App\Middleware\PermissionMiddleware::class, end($route->middleware));
                 self::assertSame(ClientController::class, $route->callback[0]);
             }
+            if (strpos($route->pattern, '/commandes') === 0) {
+                $orderRoutes++;
+                if ($route->callback[1] === 'changeStatus') {
+                    self::assertContains('POST', $route->methods);
+                    self::assertNotContains('GET', $route->methods);
+                    self::assertNotContains('HEAD', $route->methods);
+                }
+                self::assertContains(AuthMiddleware::class, $route->middleware);
+                self::assertContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
+                self::assertInstanceOf(\App\Middleware\PermissionMiddleware::class, end($route->middleware));
+            }
             if (in_array($route->pattern, ['/', '/connexion', '/inscription'], true)) {
                 self::assertNotContains(AuthMiddleware::class, $route->middleware);
             }
         }
         self::assertSame(8, $clientRoutes);
+        self::assertSame(7, $orderRoutes);
     }
 
     public function testAllProductRoutesRequireAuthentication(): void

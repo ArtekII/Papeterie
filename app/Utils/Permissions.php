@@ -27,6 +27,7 @@ final class Permissions
         'orders.update_own' => self::MEMBERS,
         'orders.update_all' => self::MANAGERS,
         'orders.delete' => self::MANAGERS,
+        'orders.cancel' => self::MANAGERS,
         'dashboard.indicators' => self::MANAGERS,
         'dashboard.charts' => self::MANAGERS,
         'profile.update' => self::MEMBERS,
