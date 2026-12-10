@@ -38,6 +38,11 @@ class RoutesTest extends TestCase
             }
             if (strpos($route->pattern, '/commandes') === 0) {
                 $orderRoutes++;
+                if ($route->callback[1] === 'changeStatus') {
+                    self::assertContains('POST', $route->methods);
+                    self::assertNotContains('GET', $route->methods);
+                    self::assertNotContains('HEAD', $route->methods);
+                }
                 self::assertContains(AuthMiddleware::class, $route->middleware);
                 self::assertContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
                 self::assertInstanceOf(\App\Middleware\PermissionMiddleware::class, end($route->middleware));
@@ -47,6 +52,6 @@ class RoutesTest extends TestCase
             }
         }
         self::assertSame(8, $clientRoutes);
-        self::assertSame(5, $orderRoutes);
+        self::assertSame(6, $orderRoutes);
     }
 }

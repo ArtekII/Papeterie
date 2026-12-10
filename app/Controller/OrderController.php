@@ -13,6 +13,7 @@ use App\Utils\Config;
 use App\Utils\Permissions;
 use DomainException;
 use App\Utils\OrderCreator;
+use App\Utils\OrderWorkflow;
 use App\Utils\OrderValidationException;
 use flight\database\SimplePdo;
 use flight\Engine;
@@ -30,10 +31,12 @@ class OrderController
     private $config;
     /** @var Permissions */
     private $permissions;
+    /** @var OrderWorkflow */
+    private $workflow;
     /** @var OrderCreator */
     private $creator;
 
-    public function __construct(Engine $app, SimplePdo $db, Session $session, Config $config, OrderCreator $creator, Permissions $permissions)
+    public function __construct(Engine $app, SimplePdo $db, Session $session, Config $config, OrderCreator $creator, Permissions $permissions, OrderWorkflow $workflow)
     {
         $this->app = $app;
         $this->db = $db;
@@ -41,6 +44,7 @@ class OrderController
         $this->config = $config;
         $this->creator = $creator;
         $this->permissions = $permissions;
+        $this->workflow = $workflow;
     }
 
     public function create(): void
@@ -155,7 +159,31 @@ class OrderController
         return $rows;
     }
 
-    public function show(int $id): void
+    public function changeStatus(int $id): void
+    {
+        $userId = $this->session->get('user_id');
+        if (!is_int($userId)) {
+            $this->app->halt(403, 'Accès interdit.');
+            return;
+        }
+        $target = $this->app->request()->data['status'];
+        try {
+            $this->workflow->transition($userId, $id, is_string($target) ? $target : '');
+        } catch (DomainException $exception) {
+            if (in_array($exception->getCode(), [403, 404], true)) {
+                $this->app->halt($exception->getCode(), $exception->getMessage());
+            } else {
+                $this->app->response()->status($exception->getCode());
+                $this->show($id, $exception->getMessage());
+            }
+            return;
+        }
+        $this->session->set('order_status_changed', $id);
+        $this->app->response()->status(303);
+        $this->app->response()->header('Location', $this->config->baseUrl() . 'commandes/' . $id);
+    }
+
+    public function show(int $id, string $statusError = ''): void
     {
         $order = new Order($this->db);
         $order->find($id);
@@ -181,7 +209,13 @@ class OrderController
             && $this->permissions->canUpdateOrder($viewer->role, (int) $viewer->id, (int) $order->user_id);
         $updated = $this->session->get('order_updated') === $id;
         if ($updated) { $this->session->delete('order_updated'); }
+        $statusChanged = $this->session->get('order_status_changed') === $id;
+        if ($statusChanged) { $this->session->delete('order_status_changed'); }
+        $statusActions = $viewer !== null
+            ? $this->workflow->available($viewer->role, (int) $viewer->id, (int) $order->user_id, $order->status) : [];
         $this->app->render('orders/show', [
+            'status_actions' => $statusActions, 'status_labels' => OrderWorkflow::LABELS,
+            'status_error' => $statusError, 'status_changed' => $statusChanged,
             'order' => $order, 'client_name' => $client->isHydrated() ? $client->name : 'Client indisponible',
             'lines' => $rows, 'created' => $created, 'updated' => $updated, 'can_edit' => $canEdit, 'viewer' => $viewer,
         ]);

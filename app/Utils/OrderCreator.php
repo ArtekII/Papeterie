@@ -60,6 +60,10 @@ class OrderCreator
     {
         $this->db->beginTransaction();
         try {
+            if ($orderId !== null) {
+                // Serialize line changes with status transitions on this order.
+                $this->db->runQuery('UPDATE orders SET id = id WHERE id = ? AND deleted_at IS NULL', [$orderId]);
+            }
             $user = (new User($this->db))->activeById($userId);
             if ($user === null || !$this->permissions->allows($user->role, 'orders.create')) {
                 throw new DomainException('Utilisateur non autorisé.', 403);
