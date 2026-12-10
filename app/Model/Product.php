@@ -43,6 +43,21 @@ class Product extends ActiveRecord
         return $this->isHydrated() ? $this : null;
     }
 
+    /** Any product, deleted or not: an existing order line may still use it. */
+    public function byIdIncludingDeleted(int $id): ?self
+    {
+        $this->find($id);
+        return $this->isHydrated() ? $this : null;
+    }
+
+    /** @return list<self> Active products sorted by name, for select lists. */
+    public function activeList(): array
+    {
+        /** @var list<self> $products */
+        $products = $this->order('LOWER(products.name), products.id')->isNull('deleted_at')->findAll();
+        return $products;
+    }
+
     public function countActive(): int
     {
         return $this->isNull('deleted_at')->count();

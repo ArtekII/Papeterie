@@ -19,8 +19,15 @@ use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
 
+/**
+ * Orders: reads the request, checks rights and renders the page. Database
+ * access goes through the models; business rules (totals, stock, statuses)
+ * live in OrderCreator and OrderWorkflow.
+ */
 class OrderController
 {
+    private const PER_PAGE = 10;
+
     /** @var Engine */
     private $app;
     /** @var SimplePdo */
@@ -49,26 +56,17 @@ class OrderController
 
     public function index(): void
     {
-        $rawPage = $this->app->request()->query['page'];
+        $rawPage = $this->app->request()->query['page'] ?? 1;
         $requested = filter_var($rawPage, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $page = $requested !== false ? $requested : 1;
-        $count = $this->db->fetchRow('SELECT COUNT(*) AS total FROM orders WHERE deleted_at IS NULL');
-        $total = $count !== null ? (int) $count['total'] : 0;
-        $totalPages = max(1, (int) ceil($total / 10));
+        $total = (new Order($this->db))->countActive();
+        $totalPages = max(1, (int) ceil($total / self::PER_PAGE));
         $page = min($page, $totalPages);
-        $orders = $this->db->fetchAll(
-            'SELECT o.id, o.ordered_at, o.status, o.total, c.name AS client_name, '
-            . 'u.name AS author_name, COALESCE(l.line_count, 0) AS line_count '
-            . 'FROM orders o LEFT JOIN clients c ON c.id = o.client_id '
-            . 'LEFT JOIN users u ON u.id = o.user_id '
-            . 'LEFT JOIN (SELECT order_id, COUNT(*) AS line_count FROM order_lines GROUP BY order_id) l ON l.order_id = o.id '
-            . 'WHERE o.deleted_at IS NULL ORDER BY o.ordered_at DESC, o.id DESC LIMIT ? OFFSET ?',
-            [10, ($page - 1) * 10]
-        );
+        $orders = (new Order($this->db))->activePage(self::PER_PAGE, ($page - 1) * self::PER_PAGE);
         $this->app->render('orders/index', [
-            'orders' => $orders, 'total' => $total, 'page' => $page, 'total_pages' => $totalPages,
-            'first' => $total > 0 ? ($page - 1) * 10 + 1 : 0, 'last' => min($page * 10, $total),
-            'status_labels' => OrderWorkflow::LABELS, 'viewer' => $this->viewer(),
+            'orders' => $this->forView($orders), 'total' => $total, 'page' => $page, 'total_pages' => $totalPages,
+            'first' => $total > 0 ? ($page - 1) * self::PER_PAGE + 1 : 0, 'last' => min($page * self::PER_PAGE, $total),
+            'status_labels' => OrderWorkflow::LABELS,
         ]);
     }
 
@@ -114,9 +112,7 @@ class OrderController
         $order = $this->editable($id);
         if ($order === null) { return; }
         $rows = [];
-        /** @var list<OrderLine> $lines */
-        $lines = (new OrderLine($this->db))->eq('order_id', $id)->findAll();
-        foreach ($lines as $line) {
+        foreach ((new OrderLine($this->db))->forOrder($id) as $line) {
             $rows[] = ['product_id' => (string) $line->product_id, 'quantity' => (string) $line->quantity];
         }
         $this->form((string) $order->client_id, $rows, [], $order);
@@ -222,9 +218,8 @@ class OrderController
 
     private function renderOrder(int $id, string $statusError = ''): void
     {
-        $order = new Order($this->db);
-        $order->find($id);
-        if (!$order->isHydrated() || $order->deleted_at !== null) {
+        $order = (new Order($this->db))->activeById($id);
+        if ($order === null) {
             $this->app->response()->status(404);
             $this->app->render('errors/not_found', [
                 'message' => "La commande n° {$id} n’existe pas ou a été supprimée. Le lien est peut-être erroné.",
@@ -234,15 +229,10 @@ class OrderController
             ]);
             return;
         }
-        $client = new Client($this->db);
-        $client->find($order->client_id);
+        $client = (new Client($this->db))->byIdIncludingDeleted((int) $order->client_id);
         $rows = [];
-        /** @var list<OrderLine> $orderLines */
-        $orderLines = (new OrderLine($this->db))->eq('order_id', $id)->findAll();
-        foreach ($orderLines as $line) {
-            $product = new Product($this->db);
-            $product->find($line->product_id);
-            $rows[] = ['product_name' => $product->isHydrated() ? $product->name : 'Produit indisponible',
+        foreach ((new OrderLine($this->db))->forOrder($id) as $line) {
+            $rows[] = ['product_name' => $line->product_name ?? 'Produit indisponible',
                 'quantity' => $line->quantity, 'unit_price' => $line->unit_price, 'line_total' => $line->line_total];
         }
         $created = $this->session->get('order_created') === $id;
@@ -259,12 +249,12 @@ class OrderController
         $this->app->render('orders/show', [
             'status_actions' => $statusActions, 'status_labels' => OrderWorkflow::LABELS,
             'status_error' => $statusError, 'status_changed' => $statusChanged,
-            'client_info' => $client->isHydrated() ? [
+            'client_info' => $client !== null ? [
                 'id' => $client->id, 'email' => $client->email, 'phone' => $client->phone,
                 'address' => $client->address, 'archived' => $client->deleted_at !== null,
             ] : null,
-            'order' => $order, 'client_name' => $client->isHydrated() ? $client->name : 'Client indisponible',
-            'lines' => $rows, 'created' => $created, 'updated' => $updated, 'can_edit' => $canEdit, 'viewer' => $viewer,
+            'order' => $order->toArray(), 'client_name' => $client !== null ? $client->name : 'Client indisponible',
+            'lines' => $rows, 'created' => $created, 'updated' => $updated, 'can_edit' => $canEdit,
         ]);
     }
 
@@ -273,32 +263,47 @@ class OrderController
      */
     private function form(string $clientId, array $rows, array $errors = [], ?Order $order = null): void
     {
-        $products = (new Product($this->db))->isNull('deleted_at')->findAll();
+        $products = (new Product($this->db))->activeList();
         $snapshots = [];
         if ($order !== null) {
-            /** @var list<OrderLine> $storedLines */
-            $storedLines = (new OrderLine($this->db))->eq('order_id', $order->id)->findAll();
             $known = [];
-            /** @var Product $product */
-            foreach ($products as $product) { $known[(int) $product->id] = true; }
-            foreach ($storedLines as $line) {
+            foreach ($products as $product) {
+                $known[(int) $product->id] = true;
+            }
+            // Keep the price stored in each line, and keep products deleted
+            // since the order was taken so the line can still be shown.
+            foreach ((new OrderLine($this->db))->forOrder((int) $order->id) as $line) {
                 $snapshots[(int) $line->product_id] = (string) $line->unit_price;
                 if (!isset($known[(int) $line->product_id])) {
-                    $product = new Product($this->db);
-                    $product->find($line->product_id);
-                    if ($product->isHydrated()) { $products[] = $product; }
+                    $product = (new Product($this->db))->byIdIncludingDeleted((int) $line->product_id);
+                    if ($product !== null) {
+                        $products[] = $product;
+                    }
                 }
             }
         }
-        $client = new Client($this->db);
-        if ($order !== null) { $client->find($order->client_id); }
+        $client = $order !== null ? (new Client($this->db))->byIdIncludingDeleted((int) $order->client_id) : null;
         $this->app->render('orders/create', [
-            'clients' => (new Client($this->db))->isNull('deleted_at')->findAll(),
-            'products' => $products, 'editing' => $order !== null, 'order_id' => $order !== null ? $order->id : null,
-            'client_name' => $client->isHydrated() ? $client->name : 'Client indisponible',
+            'clients' => $this->forView((new Client($this->db))->activeList()),
+            'products' => $this->forView($products), 'editing' => $order !== null, 'order_id' => $order !== null ? $order->id : null,
+            'client_name' => $client !== null ? $client->name : 'Client indisponible',
             'price_snapshots' => $snapshots,
-            'client_id' => $clientId, 'lines' => $rows !== [] ? $rows : [['product_id' => '', 'quantity' => '1']], 'errors' => $errors, 'viewer' => $this->viewer(),
+            'client_id' => $clientId, 'lines' => $rows !== [] ? $rows : [['product_id' => '', 'quantity' => '1']], 'errors' => $errors,
         ]);
+    }
+
+    /**
+     * Views get plain arrays: Twig would otherwise call ActiveRecord's query
+     * methods when a column is empty.
+     *
+     * @param list<Order>|list<Client>|list<Product> $records
+     * @return list<array<string, mixed>>
+     */
+    private function forView(array $records): array
+    {
+        return array_map(static function ($record): array {
+            return $record->toArray();
+        }, $records);
     }
 
     private function viewer(): ?User

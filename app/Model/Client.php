@@ -36,6 +36,21 @@ class Client extends ActiveRecord
         return $this->isHydrated() ? $this : null;
     }
 
+    /** Any client, deleted or not: past orders still show who they were for. */
+    public function byIdIncludingDeleted(int $id): ?self
+    {
+        $this->find($id);
+        return $this->isHydrated() ? $this : null;
+    }
+
+    /** @return list<self> Active clients sorted by name, for select lists. */
+    public function activeList(): array
+    {
+        /** @var list<self> $clients */
+        $clients = $this->order('LOWER(clients.name), clients.id')->isNull('deleted_at')->findAll();
+        return $clients;
+    }
+
     public function countActive(): int
     {
         return $this->isNull('deleted_at')->count();
