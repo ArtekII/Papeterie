@@ -66,6 +66,9 @@
                 {% if permissions['clients.view']|default(false) %}
                     <a href="{{ base_url }}clients">Clients</a>
                 {% endif %}
+                {% if permissions['orders.view']|default(false) %}
+                    <a href="{{ base_url }}commandes">Commandes</a>
+                {% endif %}
                 <form method="post" action="{{ base_url }}deconnexion">
                     <input type="hidden" name="csrf_token" value="{{ logout_csrf }}">
                     <button type="submit">Déconnexion</button>

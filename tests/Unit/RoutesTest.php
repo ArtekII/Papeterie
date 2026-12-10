@@ -52,6 +52,6 @@ class RoutesTest extends TestCase
             }
         }
         self::assertSame(8, $clientRoutes);
-        self::assertSame(6, $orderRoutes);
+        self::assertSame(7, $orderRoutes);
     }
 }

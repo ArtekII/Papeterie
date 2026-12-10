@@ -9,7 +9,7 @@
         <nav>
             <a href="{{ base_url }}">Accueil</a>
             {% if permissions['clients.view']|default(false) %}<a href="{{ base_url }}clients">Clients</a>{% endif %}
-            <a class="active" href="{{ base_url }}commandes/nouvelle" aria-current="page">Commandes</a>
+            <a class="active" href="{{ base_url }}commandes" aria-current="page">Commandes</a>
             <a href="{{ base_url }}compte">Mon profil</a>
         </nav>
     </aside>

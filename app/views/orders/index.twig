@@ -1,0 +1,40 @@
+{% extends 'orders/layout.twig' %}
+{% block title %}Commandes — Papeterie{% endblock %}
+{% block page_heading %}Commandes{% endblock %}
+{% block order_content %}
+<p class="order-intro">Consultez les commandes, leur client et le détail des produits commandés.</p>
+<section class="order-panel">
+    <div class="section-heading">
+        <div><h2>Toutes les commandes</h2><p class="order-hint">{{ total }} commande(s) · les plus récentes en premier</p></div>
+        {% if permissions['orders.create']|default(false) %}<a class="button primary" href="{{ base_url }}commandes/nouvelle">Nouvelle commande</a>{% endif %}
+    </div>
+    {% if orders is empty %}
+        <div class="order-empty"><h2>Aucune commande pour le moment</h2><p class="order-hint">Les commandes enregistrées apparaîtront ici.</p></div>
+    {% else %}
+        <div class="table-scroll">
+            <table class="order-table order-list-table">
+                <thead><tr><th scope="col">Commande</th><th scope="col">Date</th><th scope="col">Client</th><th scope="col">Créée par</th><th scope="col">Statut</th><th scope="col">Lignes</th><th scope="col">Total</th><th scope="col">Action</th></tr></thead>
+                <tbody>{% for order in orders %}
+                    <tr>
+                        <td><a href="{{ base_url }}commandes/{{ order.id }}">N° {{ order.id }}</a></td>
+                        <td>{{ order.ordered_at|date('d/m/Y H:i') }}</td>
+                        <td>{{ order.client_name ?? 'Client indisponible' }}</td>
+                        <td>{{ order.author_name ?? 'Utilisateur indisponible' }}</td>
+                        <td><span class="draft-badge">{{ status_labels[order.status]|default(order.status) }}</span></td>
+                        <td>{{ order.line_count }}</td>
+                        <td class="order-amount">{{ order.total|number_format(2, ',', ' ') }} Ar</td>
+                        <td><a href="{{ base_url }}commandes/{{ order.id }}" aria-label="Voir la commande n° {{ order.id }}">Voir le détail</a></td>
+                    </tr>
+                {% endfor %}</tbody>
+            </table>
+        </div>
+        <nav class="order-pagination" aria-label="Pagination des commandes">
+            <span class="order-hint">Commandes {{ first }} à {{ last }} sur {{ total }} · page {{ page }} sur {{ total_pages }}</span>
+            <div class="order-actions">
+                {% if page > 1 %}<a class="button secondary" href="{{ base_url }}commandes?page={{ page - 1 }}" rel="prev">Précédent</a>{% endif %}
+                {% if page < total_pages %}<a class="button secondary" href="{{ base_url }}commandes?page={{ page + 1 }}" rel="next">Suivant</a>{% endif %}
+            </div>
+        </nav>
+    {% endif %}
+</section>
+{% endblock %}

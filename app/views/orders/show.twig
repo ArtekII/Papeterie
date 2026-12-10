@@ -2,6 +2,7 @@
 {% block title %}Commande n° {{ order.id }} — Papeterie{% endblock %}
 {% block page_heading %}Commande n° {{ order.id }}{% endblock %}
 {% block order_content %}
+<p class="order-intro"><a href="{{ base_url }}commandes">← Toutes les commandes</a></p>
 {% if status_error %}<div class="order-alert error" role="alert">{{ status_error }}</div>{% endif %}
 {% if status_changed %}<div class="order-alert success" role="status">Statut mis à jour : {{ status_labels[order.status] }}.</div>{% endif %}
 {% if updated %}<div class="order-alert success" role="status">Lignes mises à jour et total recalculé.</div>{% endif %}
@@ -9,9 +10,19 @@
 <section class="order-panel">
     <div class="section-heading"><h2>{{ client_name }}</h2><span class="draft-badge">{{ status_labels[order.status]|default(order.status) }}</span></div>
     <p class="order-hint">Créée le {{ order.ordered_at|date('d/m/Y à H:i') }} · Commande n° {{ order.id }}</p>
+    {% if client_info %}
+    <dl class="order-client-details">
+        <div><dt>Email</dt><dd>{{ client_info.email ?? 'Non renseigné' }}</dd></div>
+        <div><dt>Téléphone</dt><dd>{{ client_info.phone ?? 'Non renseigné' }}</dd></div>
+        <div><dt>Adresse</dt><dd>{{ client_info.address ?? 'Non renseignée' }}</dd></div>
+    </dl>
+    {% if client_info.archived %}<p class="order-hint">Client archivé ; ses informations restent visibles dans l’historique.</p>
+    {% elseif permissions['clients.view']|default(false) %}<p><a href="{{ base_url }}clients/{{ client_info.id }}">Consulter la fiche client</a></p>{% endif %}
+    {% endif %}
+    <h2>Lignes de commande</h2>
     <div class="table-scroll"><table class="order-table">
         <thead><tr><th scope="col">Produit</th><th scope="col">Quantité</th><th scope="col">Prix unitaire</th><th scope="col">Montant</th></tr></thead>
-        <tbody>{% for line in lines %}<tr><td>{{ line.product_name }}</td><td>{{ line.quantity }}</td><td>{{ line.unit_price|number_format(2, ',', ' ') }} Ar</td><td>{{ line.line_total|number_format(2, ',', ' ') }} Ar</td></tr>{% endfor %}</tbody>
+        <tbody>{% for line in lines %}<tr><td>{{ line.product_name }}</td><td>{{ line.quantity }}</td><td>{{ line.unit_price|number_format(2, ',', ' ') }} Ar</td><td>{{ line.line_total|number_format(2, ',', ' ') }} Ar</td></tr>{% else %}<tr><td colspan="4">Cette commande ne contient aucune ligne.</td></tr>{% endfor %}</tbody>
     </table></div>
     <div class="order-summary"><span>Total de la commande</span><strong>{{ order.total|number_format(2, ',', ' ') }} Ar</strong></div>
     {% if order.status == 'draft' %}<p class="order-hint">Cette commande est un brouillon. Le stock n’a pas été diminué.</p>{% endif %}

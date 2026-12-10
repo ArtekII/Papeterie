@@ -29,6 +29,7 @@ $router->group('', function (Router $router) use ($guard) {
         $router->get('/compte', [AuthController::class, 'account']);
         $router->post('/deconnexion', [AuthController::class, 'logout'])->addMiddleware($guard->requiring('auth.logout'));
 
+        $router->get('/commandes', [OrderController::class, 'index'])->addMiddleware($guard->requiring('orders.view'));
         $router->get('/commandes/nouvelle', [OrderController::class, 'create'])->addMiddleware($guard->requiring('orders.create'));
         $router->post('/commandes', [OrderController::class, 'store'])->addMiddleware($guard->requiring('orders.create'));
         $router->get('/commandes/@id:[0-9]+/modifier', [OrderController::class, 'edit'])->addMiddleware($guard->requiring('orders.update_own'));

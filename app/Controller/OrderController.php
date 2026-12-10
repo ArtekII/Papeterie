@@ -47,6 +47,31 @@ class OrderController
         $this->workflow = $workflow;
     }
 
+    public function index(): void
+    {
+        $rawPage = $this->app->request()->query['page'];
+        $requested = filter_var($rawPage, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $page = $requested !== false ? $requested : 1;
+        $count = $this->db->fetchRow('SELECT COUNT(*) AS total FROM orders WHERE deleted_at IS NULL');
+        $total = $count !== null ? (int) $count['total'] : 0;
+        $totalPages = max(1, (int) ceil($total / 10));
+        $page = min($page, $totalPages);
+        $orders = $this->db->fetchAll(
+            'SELECT o.id, o.ordered_at, o.status, o.total, c.name AS client_name, '
+            . 'u.name AS author_name, COALESCE(l.line_count, 0) AS line_count '
+            . 'FROM orders o LEFT JOIN clients c ON c.id = o.client_id '
+            . 'LEFT JOIN users u ON u.id = o.user_id '
+            . 'LEFT JOIN (SELECT order_id, COUNT(*) AS line_count FROM order_lines GROUP BY order_id) l ON l.order_id = o.id '
+            . 'WHERE o.deleted_at IS NULL ORDER BY o.ordered_at DESC, o.id DESC LIMIT ? OFFSET ?',
+            [10, ($page - 1) * 10]
+        );
+        $this->app->render('orders/index', [
+            'orders' => $orders, 'total' => $total, 'page' => $page, 'total_pages' => $totalPages,
+            'first' => $total > 0 ? ($page - 1) * 10 + 1 : 0, 'last' => min($page * 10, $total),
+            'status_labels' => OrderWorkflow::LABELS, 'viewer' => $this->viewer(),
+        ]);
+    }
+
     public function create(): void
     {
         $this->form('', [['product_id' => '', 'quantity' => '1']]);
@@ -216,6 +241,10 @@ class OrderController
         $this->app->render('orders/show', [
             'status_actions' => $statusActions, 'status_labels' => OrderWorkflow::LABELS,
             'status_error' => $statusError, 'status_changed' => $statusChanged,
+            'client_info' => $client->isHydrated() ? [
+                'id' => $client->id, 'email' => $client->email, 'phone' => $client->phone,
+                'address' => $client->address, 'archived' => $client->deleted_at !== null,
+            ] : null,
             'order' => $order, 'client_name' => $client->isHydrated() ? $client->name : 'Client indisponible',
             'lines' => $rows, 'created' => $created, 'updated' => $updated, 'can_edit' => $canEdit, 'viewer' => $viewer,
         ]);

@@ -68,3 +68,15 @@ d’ajouter ou retirer des produits et de changer les quantités. Cliquer sur
   l’ensemble des modifications. Le stock reste inchangé.
 - L’aperçu du total évolue dans le navigateur ; le recalcul définitif et la
   persistance interviennent à l’enregistrement. Le client et l’auteur ne sont pas modifiés.
+## Consulter les commandes
+
+Le lien **Commandes** du menu ouvre `/commandes`. La liste affiche toutes les
+commandes non supprimées, par pages de 10 : client, auteur, date, statut, nombre
+de lignes et total. Cliquer sur le numéro ou **Voir le détail** ouvre la fiche.
+
+La fiche présente les coordonnées du client, les produits, les quantités, les
+prix unitaires enregistrés, les montants des lignes et le total. Les données des
+clients et produits archivés restent visibles dans l’historique.
+La consultation de toutes les commandes est autorisée aux utilisateurs,
+gestionnaires et administrateurs connectés ; les droits de modification restent
+contrôlés séparément.
