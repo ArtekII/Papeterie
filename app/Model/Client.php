@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use flight\ActiveRecord;
+use flight\database\SimplePdo;
 
 /**
  * @property int         $id
@@ -15,14 +16,59 @@ use flight\ActiveRecord;
  * @property string|null $created_at
  * @property string|null $updated_at
  * @property string|null $deleted_at
+ * @property int|null    $order_count Only filled by activePage()
+ *
+ * Query parts declared here so static analysis follows the chained calls:
+ * @method self select(string $fields)
+ * @method self order(string $fields)
  */
 class Client extends ActiveRecord
 {
-    /**
-     * @param mixed $databaseConnection
-     */
-    public function __construct($databaseConnection)
+    public function __construct(SimplePdo $db)
     {
-        parent::__construct($databaseConnection, 'clients');
+        parent::__construct($db, 'clients', ['timestamps' => true]);
+    }
+
+    /** A client that has not been deleted, or null. */
+    public function activeById(int $id): ?self
+    {
+        $this->isNull('deleted_at')->find($id);
+        return $this->isHydrated() ? $this : null;
+    }
+
+    public function countActive(): int
+    {
+        return $this->isNull('deleted_at')->count();
+    }
+
+    /**
+     * One page of active clients sorted by name (A to Z), each with its number of orders.
+     *
+     * @return list<self>
+     */
+    public function activePage(int $limit, int $offset): array
+    {
+        /** @var list<self> $clients */
+        $clients = $this
+            ->select('clients.*, (SELECT COUNT(*) FROM orders o WHERE o.client_id = clients.id AND o.deleted_at IS NULL) AS order_count')
+            ->order('LOWER(clients.name), clients.id')
+            ->isNull('deleted_at')
+            ->limit($limit)
+            ->offset($offset)
+            ->findAll();
+        return $clients;
+    }
+
+    /** True when another active client already uses this e-mail address. */
+    public function emailTaken(string $email, int $exceptId = 0): bool
+    {
+        return $this->eq('email', $email)->isNull('deleted_at')->ne('id', $exceptId)->exists();
+    }
+
+    /** Soft delete: the row stays so past orders keep their client. */
+    public function softDelete(): void
+    {
+        $this->deleted_at = date('Y-m-d H:i:s');
+        $this->save();
     }
 }

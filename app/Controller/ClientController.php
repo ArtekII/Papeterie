@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\Client;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
-use flight\util\Collection;
 
+/**
+ * Clients: reads the request, validates it and renders the page.
+ * Every database access goes through the Client model.
+ */
 class ClientController
 {
     private const PER_PAGE = 10;
@@ -39,28 +43,15 @@ class ClientController
             $page = 1;
         }
 
-        $totalRow = $this->db->fetchRow(
-            'SELECT COUNT(*) AS total FROM clients WHERE deleted_at IS NULL'
-        );
-        $total = (int) ($totalRow['total'] ?? 0);
+        $total = $this->clients()->countActive();
         $totalPages = max(1, (int) ceil($total / self::PER_PAGE));
         if ($page > $totalPages) {
             $page = $totalPages;
         }
-
         $offset = ($page - 1) * self::PER_PAGE;
-        $clients = $this->db->fetchAll(
-            'SELECT c.*,
-                    (SELECT COUNT(*) FROM orders o WHERE o.client_id = c.id AND o.deleted_at IS NULL) AS order_count
-             FROM clients c
-             WHERE c.deleted_at IS NULL
-             ORDER BY LOWER(c.name), c.id
-             LIMIT ? OFFSET ?',
-            [self::PER_PAGE, $offset]
-        );
 
         $this->app->render('clients/index', [
-            'clients' => $clients,
+            'clients' => $this->forView($this->clients()->activePage(self::PER_PAGE, $offset)),
             'page' => $page,
             'totalPages' => $totalPages,
             'total' => $total,
@@ -81,28 +72,22 @@ class ClientController
 
     public function store(): void
     {
-        $client = $this->readClientInput();
-        $errors = $this->validateClient($client);
+        $input = $this->readClientInput();
+        $errors = $this->validateClient($input);
 
         if ($errors !== []) {
             $this->app->response()->status(422);
             $this->app->render('clients/form', [
-                'client' => $client,
+                'client' => $input,
                 'errors' => $errors,
                 'mode' => 'create',
             ]);
             return;
         }
 
-        $now = date('Y-m-d H:i:s');
-        $this->db->insert('clients', [
-            'name' => $client['name'],
-            'email' => $client['email'],
-            'phone' => $client['phone'],
-            'address' => $client['address'],
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        $client = $this->clients();
+        $this->fill($client, $input);
+        $client->insert();
 
         $this->flash('Client enregistré.');
         $this->app->redirect($this->clientsUrl());
@@ -113,14 +98,14 @@ class ClientController
      */
     public function show($id): void
     {
-        $client = $this->findActiveClient((int) $id);
+        $client = $this->clients()->activeById((int) $id);
         if ($client === null) {
             $this->notFound((int) $id);
             return;
         }
 
         $this->app->render('clients/show', [
-            'client' => $client,
+            'client' => $client->toArray(),
         ]);
     }
 
@@ -129,7 +114,7 @@ class ClientController
      */
     public function edit($id): void
     {
-        $client = $this->findActiveClient((int) $id);
+        $client = $this->clients()->activeById((int) $id);
         if ($client === null) {
             $this->notFound((int) $id);
             return;
@@ -148,33 +133,28 @@ class ClientController
     public function update($id): void
     {
         $id = (int) $id;
-        $existing = $this->findActiveClient($id);
-        if ($existing === null) {
+        $client = $this->clients()->activeById($id);
+        if ($client === null) {
             $this->notFound($id);
             return;
         }
 
-        $client = $this->readClientInput();
-        $client['id'] = $id;
-        $errors = $this->validateClient($client, $id);
+        $input = $this->readClientInput();
+        $input['id'] = $id;
+        $errors = $this->validateClient($input, $id);
 
         if ($errors !== []) {
             $this->app->response()->status(422);
             $this->app->render('clients/form', [
-                'client' => $client,
+                'client' => $input,
                 'errors' => $errors,
                 'mode' => 'edit',
             ]);
             return;
         }
 
-        $this->db->update('clients', [
-            'name' => $client['name'],
-            'email' => $client['email'],
-            'phone' => $client['phone'],
-            'address' => $client['address'],
-            'updated_at' => date('Y-m-d H:i:s'),
-        ], 'id = ? AND deleted_at IS NULL', [$id]);
+        $this->fill($client, $input);
+        $client->save();
 
         $this->flash('Client mis à jour.');
         $this->app->redirect($this->clientsUrl());
@@ -185,14 +165,14 @@ class ClientController
      */
     public function deleteConfirm($id): void
     {
-        $client = $this->findActiveClient((int) $id);
+        $client = $this->clients()->activeById((int) $id);
         if ($client === null) {
             $this->notFound((int) $id);
             return;
         }
 
         $this->app->render('clients/delete', [
-            'client' => $client,
+            'client' => $client->toArray(),
         ]);
     }
 
@@ -202,34 +182,45 @@ class ClientController
     public function destroy($id): void
     {
         $id = (int) $id;
-        $client = $this->findActiveClient($id);
+        $client = $this->clients()->activeById($id);
         if ($client === null) {
             $this->notFound($id);
             return;
         }
 
-        $now = date('Y-m-d H:i:s');
-        $this->db->update('clients', [
-            'deleted_at' => $now,
-            'updated_at' => $now,
-        ], 'id = ? AND deleted_at IS NULL', [$id]);
+        $client->softDelete();
 
         $this->flash('Client supprimé.');
         $this->app->redirect($this->clientsUrl());
     }
 
-    private function findActiveClient(int $id): ?Collection
+    /** A fresh model: ActiveRecord keeps query state, so each lookup starts clean. */
+    private function clients(): Client
     {
-        $client = $this->db->fetchRow(
-            'SELECT * FROM clients WHERE id = ? AND deleted_at IS NULL',
-            [$id]
-        );
+        return new Client($this->db);
+    }
 
-        if ($client instanceof Collection) {
-            return $client;
-        }
+    /**
+     * Views get plain arrays: Twig would otherwise call ActiveRecord's query
+     * methods when a column is empty (client.email on a NULL e-mail).
+     *
+     * @param list<Client> $clients
+     * @return list<array<string, mixed>>
+     */
+    private function forView(array $clients): array
+    {
+        return array_map(static function (Client $client): array {
+            return $client->toArray();
+        }, $clients);
+    }
 
-        return null;
+    /** @param array{name:string,email:?string,phone:?string,address:?string,id?:int} $input */
+    private function fill(Client $client, array $input): void
+    {
+        $client->name = $input['name'];
+        $client->email = $input['email'];
+        $client->phone = $input['phone'];
+        $client->address = $input['address'];
     }
 
     /**
@@ -246,22 +237,21 @@ class ClientController
     }
 
     /**
-     * @param Collection $client
      * @return array{id:int,name:string,email:?string,phone:?string,address:?string}
      */
-    private function clientToFormData(Collection $client): array
+    private function clientToFormData(Client $client): array
     {
         return [
-            'id' => (int) ($client['id'] ?? 0),
-            'name' => (string) ($client['name'] ?? ''),
-            'email' => $client['email'] !== null ? (string) $client['email'] : null,
-            'phone' => $client['phone'] !== null ? (string) $client['phone'] : null,
-            'address' => $client['address'] !== null ? (string) $client['address'] : null,
+            'id' => (int) $client->id,
+            'name' => (string) $client->name,
+            'email' => $client->email,
+            'phone' => $client->phone,
+            'address' => $client->address,
         ];
     }
 
     /**
-     * @return array{name:string,email:?string,phone:?string,address:?string,id?:int}
+     * @return array{name:string,email:?string,phone:?string,address:?string}
      */
     private function readClientInput(): array
     {
@@ -307,14 +297,8 @@ class ClientController
                 $errors['email'] = "L'email est trop long (150 caractères max.).";
             } elseif (filter_var($client['email'], FILTER_VALIDATE_EMAIL) === false) {
                 $errors['email'] = "L'email n'est pas valide.";
-            } else {
-                $existing = $this->db->fetchRow(
-                    'SELECT id FROM clients WHERE email = ? AND deleted_at IS NULL AND id != ?',
-                    [$client['email'], $ignoreId ?? 0]
-                );
-                if ($existing !== null) {
-                    $errors['email'] = 'Cet email est déjà utilisé par un autre client.';
-                }
+            } elseif ($this->clients()->emailTaken($client['email'], $ignoreId ?? 0)) {
+                $errors['email'] = 'Cet email est déjà utilisé par un autre client.';
             }
         }
 

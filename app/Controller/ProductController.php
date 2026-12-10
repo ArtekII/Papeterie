@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\Category;
+use App\Model\Product;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
-use flight\util\Collection;
 
+/**
+ * Products: reads the request, validates it and renders the page.
+ * Every database access goes through the Product and Category models.
+ */
 class ProductController
 {
     private const PER_PAGE = 10;
@@ -34,33 +39,21 @@ class ProductController
 
     public function index(): void
     {
-        $page = (int) $this->app->request()->query['page'];
+        $page = (int) ($this->app->request()->query['page'] ?? 1);
         if ($page < 1) {
             $page = 1;
         }
 
-        $totalRow = $this->db->fetchRow(
-            'SELECT COUNT(*) AS total FROM products WHERE deleted_at IS NULL'
-        );
-        $total = $totalRow instanceof Collection ? (int) ($totalRow['total'] ?? 0) : 0;
+        $total = $this->products()->countActive();
         $totalPages = max(1, (int) ceil($total / self::PER_PAGE));
         if ($page > $totalPages) {
             $page = $totalPages;
         }
-
         $offset = ($page - 1) * self::PER_PAGE;
-        $products = $this->db->fetchAll(
-            'SELECT p.*, c.name AS category_name
-             FROM products p
-             JOIN categories c ON c.id = p.category_id
-             WHERE p.deleted_at IS NULL
-             ORDER BY p.id DESC
-             LIMIT ? OFFSET ?',
-            [self::PER_PAGE, $offset]
-        );
+        $products = $this->products()->activePage(self::PER_PAGE, $offset);
 
         $this->app->render('products/index', [
-            'products' => $products,
+            'products' => $this->forView($products),
             'page' => $page,
             'totalPages' => $totalPages,
             'total' => $total,
@@ -75,14 +68,14 @@ class ProductController
      */
     public function show($id): void
     {
-        $product = $this->findActiveProduct((int) $id);
+        $product = $this->products()->activeByIdWithCategory((int) $id);
         if ($product === null) {
             $this->notFound((int) $id);
             return;
         }
 
         $this->app->render('products/show', [
-            'product' => $product,
+            'product' => $product->toArray(),
         ]);
     }
 
@@ -112,11 +105,9 @@ class ProductController
             return;
         }
 
-        $now = date('Y-m-d H:i:s');
-        $this->db->insert('products', $this->productColumns($product) + [
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        $record = $this->products();
+        $this->fill($record, $product);
+        $record->insert();
 
         $this->flash('Produit enregistré.');
         $this->app->redirect($this->productsUrl());
@@ -127,7 +118,7 @@ class ProductController
      */
     public function edit($id): void
     {
-        $product = $this->findActiveProduct((int) $id);
+        $product = $this->products()->activeById((int) $id);
         if ($product === null) {
             $this->notFound((int) $id);
             return;
@@ -147,8 +138,8 @@ class ProductController
     public function update($id): void
     {
         $id = (int) $id;
-        $existing = $this->findActiveProduct($id);
-        if ($existing === null) {
+        $record = $this->products()->activeById($id);
+        if ($record === null) {
             $this->notFound($id);
             return;
         }
@@ -168,59 +159,51 @@ class ProductController
             return;
         }
 
-        $this->db->update(
-            'products',
-            $this->productColumns($product) + ['updated_at' => date('Y-m-d H:i:s')],
-            'id = ? AND deleted_at IS NULL',
-            [$id]
-        );
+        $this->fill($record, $product);
+        $record->save();
 
         $this->flash('Produit mis à jour.');
         $this->app->redirect($this->productsUrl());
     }
 
+    /** A fresh model: ActiveRecord keeps query state, so each lookup starts clean. */
+    private function products(): Product
+    {
+        return new Product($this->db);
+    }
+
     /**
-     * Validated form data converted to column values.
+     * Copies validated form data onto the model.
      *
      * @param array{name:string,category_id:string,description:?string,price:string,stock:string,id?:int} $data
-     * @return array{category_id:int,name:string,description:?string,price:float,stock:int}
      */
-    private function productColumns(array $data): array
+    private function fill(Product $product, array $data): void
     {
-        return [
-            'category_id' => (int) $data['category_id'],
-            'name' => $data['name'],
-            'description' => $data['description'],
-            'price' => (float) $data['price'],
-            'stock' => (int) $data['stock'],
-        ];
+        $product->category_id = (int) $data['category_id'];
+        $product->name = $data['name'];
+        $product->description = $data['description'];
+        $product->price = (float) $data['price'];
+        $product->stock = (int) $data['stock'];
     }
 
-    private function findActiveProduct(int $id): ?Collection
+    /** @return list<array<string, mixed>> */
+    private function activeCategories(): array
     {
-        $product = $this->db->fetchRow(
-            'SELECT p.*, c.name AS category_name
-             FROM products p
-             JOIN categories c ON c.id = p.category_id
-             WHERE p.id = ? AND p.deleted_at IS NULL',
-            [$id]
-        );
-
-        if ($product instanceof Collection) {
-            return $product;
-        }
-
-        return null;
+        return $this->forView((new Category($this->db))->activeList());
     }
 
     /**
-     * @return array<int, Collection|array<string,mixed>>
+     * Views get plain arrays: Twig would otherwise call ActiveRecord's query
+     * methods when a column is empty (product.description when it is NULL).
+     *
+     * @param list<Product>|list<Category> $records
+     * @return list<array<string, mixed>>
      */
-    private function activeCategories(): array
+    private function forView(array $records): array
     {
-        return $this->db->fetchAll(
-            'SELECT id, name FROM categories WHERE deleted_at IS NULL ORDER BY name'
-        );
+        return array_map(static function ($record): array {
+            return $record->toArray();
+        }, $records);
     }
 
     /**
@@ -238,18 +221,17 @@ class ProductController
     }
 
     /**
-     * @param Collection $product
      * @return array{id:int,name:string,category_id:string,description:?string,price:string,stock:string}
      */
-    private function productToFormData(Collection $product): array
+    private function productToFormData(Product $product): array
     {
         return [
-            'id' => (int) ($product['id'] ?? 0),
-            'name' => (string) ($product['name'] ?? ''),
-            'category_id' => (string) ($product['category_id'] ?? ''),
-            'description' => $product['description'] !== null ? (string) $product['description'] : null,
-            'price' => (string) ($product['price'] ?? ''),
-            'stock' => (string) ($product['stock'] ?? '0'),
+            'id' => (int) $product->id,
+            'name' => (string) $product->name,
+            'category_id' => (string) $product->category_id,
+            'description' => $product->description,
+            'price' => (string) $product->price,
+            'stock' => (string) $product->stock,
         ];
     }
 
@@ -307,11 +289,7 @@ class ProductController
         } elseif (!ctype_digit($product['category_id']) || (int) $product['category_id'] < 1) {
             $errors['category_id'] = 'La catégorie sélectionnée est invalide.';
         } else {
-            $category = $this->db->fetchRow(
-                'SELECT id FROM categories WHERE id = ? AND deleted_at IS NULL',
-                [(int) $product['category_id']]
-            );
-            if ($category === null) {
+            if (!(new Category($this->db))->activeExists((int) $product['category_id'])) {
                 $errors['category_id'] = 'La catégorie sélectionnée est introuvable.';
             }
         }
