@@ -1,0 +1,18 @@
+{% extends 'layout.twig' %}
+{% block title %}Page introuvable — Papeterie{% endblock %}
+{% block nav %}{{ section|default('') }}{% endblock %}
+{% block heading %}Page introuvable{% endblock %}
+{% block body %}
+<section class="card empty-state">
+    <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+        <circle cx="17" cy="17" r="11" fill="none" stroke="#14213d" stroke-width="2.5"/>
+        <path d="M25 25l9 9" stroke="#14213d" stroke-width="3" stroke-linecap="round"/>
+        <path d="M13 13l8 8M21 13l-8 8" stroke="#b3261e" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+    <h2>Page introuvable</h2>
+    <p>{{ message|default('Cette page n’existe pas ou a été supprimée. Le lien est peut-être erroné.') }}</p>
+    <div class="actions">
+        <a class="button primary" href="{{ base_url }}{{ back_path|default('') }}">{{ back_label|default('Retour au tableau de bord') }}</a>
+    </div>
+</section>
+{% endblock %}

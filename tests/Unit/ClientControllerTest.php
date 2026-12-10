@@ -93,13 +93,21 @@ class ClientControllerTest extends TestCase
     {
         $app = $this->getMockBuilder(Engine::class)
             ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
+            ->addMethods(['render', 'halt', 'response'])
             ->getMock();
 
-        $app->expects($this->never())->method('render');
+        $response = new \flight\net\Response();
+        $app->method('response')->willReturn($response);
+        $app->expects($this->never())->method('halt');
         $app->expects($this->once())
-            ->method('halt')
-            ->with(404, 'Client introuvable');
+            ->method('render')
+            ->with(
+                'errors/not_found',
+                $this->callback(static function (array $data): bool {
+                    return strpos($data['message'], 'n° 999') !== false
+                        && $data['back_path'] === 'clients';
+                })
+            );
 
         $db = $this->getMockBuilder(SimplePdo::class)
             ->disableOriginalConstructor()
@@ -109,6 +117,7 @@ class ClientControllerTest extends TestCase
 
         $controller = new ClientController($app, $db);
         $controller->show(999);
+        self::assertSame(404, $response->status());
     }
 
     public function testCreateRendersEmptyForm(): void
@@ -435,5 +444,88 @@ class ClientControllerTest extends TestCase
 
         $controller = new ClientController($app, $db);
         $controller->destroy(1);
+    }
+
+    /**
+     * @param array<string, string> $query
+     * @return array<string, mixed>
+     */
+    private function renderIndexAgainstDatabase(array $query): array
+    {
+        $db = new SimplePdo('sqlite::memory:', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
+        $schema = file_get_contents(__DIR__ . '/../../migrations/20261208092844_create_papeterie_schema.sql');
+        self::assertIsString($schema);
+        $db->exec($schema);
+        $db->exec("INSERT INTO users (name, email, password_hash, role) VALUES ('Hery', 'hery@example.com', 'x', 'manager')");
+        $db->exec("INSERT INTO clients (name, email) VALUES
+            ('Rasoa Voahangy', 'rasoa@mail.mg'), ('andry Rajaonarison', 'andry@lycee.mg'),
+            ('Librairie 100%', 'contact@librairie.mg'), ('Ancien client', 'old@mail.mg')");
+        $db->exec("UPDATE clients SET deleted_at = '2026-01-01' WHERE name = 'Ancien client'");
+        $db->exec("INSERT INTO orders (client_id, user_id, status, total) VALUES (1, 1, 'validated', 800), (1, 1, 'draft', 100), (3, 1, 'draft', 50)");
+
+        $request = new class ($query) {
+            /** @var array<string, string> */
+            public $query;
+            /** @param array<string, string> $query */
+            public function __construct(array $query)
+            {
+                $this->query = $query;
+            }
+        };
+        $rendered = [];
+        $app = new Engine();
+        $app->map('request', static function () use ($request) {
+            return $request;
+        });
+        $app->map('render', static function (string $template, array $data) use (&$rendered): void {
+            $rendered = $data + ['_template' => $template];
+        });
+        (new ClientController($app, $db))->index();
+
+        return $rendered;
+    }
+
+    public function testIndexSortsByNameAndCountsOrders(): void
+    {
+        $data = $this->renderIndexAgainstDatabase([]);
+        self::assertSame('clients/index', $data['_template']);
+        self::assertSame(3, $data['total']);
+        $names = array_map(static function ($c): string { return (string) $c['name']; }, $data['clients']);
+        self::assertSame(['andry Rajaonarison', 'Librairie 100%', 'Rasoa Voahangy'], $names);
+        self::assertSame(2, (int) $data['clients'][2]['order_count']);
+        self::assertSame(1, $data['first']);
+        self::assertSame(3, $data['last']);
+
+    }
+
+    public function testStoreLeavesSuccessMessageForTheList(): void
+    {
+        $request = new class {
+            /** @var object */
+            public $data;
+            public function __construct()
+            {
+                $this->data = (object) ['name' => 'Fanja Razafy', 'email' => '', 'phone' => '', 'address' => ''];
+            }
+        };
+        $app = $this->getMockBuilder(Engine::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['redirect', 'request'])
+            ->onlyMethods(['get'])
+            ->getMock();
+        $app->method('request')->willReturn($request);
+        $app->method('get')->willReturn('/');
+        $app->expects($this->once())->method('redirect')->with('/clients');
+
+        $db = $this->getMockBuilder(SimplePdo::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['insert'])
+            ->getMock();
+        $db->expects($this->once())->method('insert')->willReturn('1');
+
+        $session = $this->createMock(\flight\Session::class);
+        $session->expects($this->once())->method('set')->with('clients_flash', 'Client enregistré.');
+
+        (new ClientController($app, $db, $session))->store();
     }
 }

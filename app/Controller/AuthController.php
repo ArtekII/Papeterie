@@ -123,7 +123,7 @@ class AuthController
         if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false
             || $password === '' || strlen($password) > 72 || strpos($password, "\0") !== false) {
             $this->app->response()->status(422);
-            $this->loginForm('Email ou mot de passe incorrect.', $email);
+            $this->loginForm('Adresse e-mail ou mot de passe incorrect. Vérifiez vos informations et réessayez.', $email);
             return;
         }
         $user = (new User($this->db))->activeByEmail($email);
@@ -132,7 +132,7 @@ class AuthController
         $valid = password_verify($password, $hash);
         if (!$valid || $user === null) {
             $this->app->response()->status(422);
-            $this->loginForm('Email ou mot de passe incorrect.', $email);
+            $this->loginForm('Adresse e-mail ou mot de passe incorrect. Vérifiez vos informations et réessayez.', $email);
             return;
         }
         if (password_needs_rehash($user->password_hash, PASSWORD_DEFAULT)) {

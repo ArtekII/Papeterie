@@ -62,6 +62,6 @@
     </section>
     <div class="order-actions"><button type="submit" name="action" value="save" class="button primary">{{ editing ? 'Enregistrer les modifications' : 'Enregistrer la commande' }}</button><a class="button secondary" href="{{ base_url }}{{ editing ? 'commandes/' ~ order_id : 'compte' }}">Annuler</a></div>
 </form>
-<script src="{{ base_url }}js/orders.js" defer></script>
+<script src="{{ base_url }}js/orders.js" nonce="{{ csp_nonce }}" defer></script>
 {% endif %}
 {% endblock %}

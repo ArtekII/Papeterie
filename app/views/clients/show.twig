@@ -1,24 +1,23 @@
 {% extends 'layout.twig' %}
-
 {% block title %}{{ client.name }} — Clients{% endblock %}
-
+{% block nav %}clients{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
 {% block body %}
-<div class="card">
-    <p class="muted"><a href="{{ base_url }}clients">← Tous les clients</a></p>
-    <h1>{{ client.name }}</h1>
-    <p><strong>Email :</strong> {{ client.email ?? '-' }}</p>
-    <p><strong>Téléphone :</strong> {{ client.phone ?? '-' }}</p>
-    <p><strong>Adresse :</strong> {{ client.address ?? '-' }}</p>
-    {% if client.created_at %}
-        <p class="muted">Créé le {{ client.created_at }}</p>
-    {% endif %}
-    <p>
+<a class="back-link" href="{{ base_url }}clients">← Tous les clients</a>
+<section class="card">
+    <dl class="details">
+        <div><dt>Adresse e-mail</dt><dd>{{ client.email ?? 'Non renseignée' }}</dd></div>
+        <div><dt>Téléphone</dt><dd>{{ client.phone ?? 'Non renseigné' }}</dd></div>
+        <div><dt>Adresse</dt><dd>{{ client.address ?? 'Non renseignée' }}</dd></div>
+        {% if client.created_at %}<div><dt>Créé le</dt><dd>{{ client.created_at|date('d/m/Y') }}</dd></div>{% endif %}
+    </dl>
+    <div class="actions">
         {% if permissions['clients.update']|default(false) %}
-            <a href="{{ base_url }}clients/{{ client.id }}/modifier">Modifier</a>
+            <a class="button primary" href="{{ base_url }}clients/{{ client.id }}/modifier">Modifier</a>
         {% endif %}
         {% if permissions['clients.delete']|default(false) %}
-            <a href="{{ base_url }}clients/{{ client.id }}/supprimer">Supprimer</a>
+            <a class="button secondary" href="{{ base_url }}clients/{{ client.id }}/supprimer">Supprimer</a>
         {% endif %}
-    </p>
-</div>
+    </div>
+</section>
 {% endblock %}

@@ -285,14 +285,20 @@ class AuthControllerTest extends TestCase
         self::assertStringNotContainsString('>Posts<', $html);
         self::assertStringNotContainsString('>Home<', $html);
         self::assertStringNotContainsString('href="/shop/clients"', $html);
-        self::assertSame(1, substr_count($html, '>Accueil</a>'));
+        // Guests get the centred sign-in card from the mockup, without the app sidebar.
+        self::assertStringNotContainsString('app-sidebar', $html);
+        self::assertStringContainsString('href="/shop/inscription"', $html);
         self::assertStringContainsString('<div class="brand">Papeterie</div>', $html);
         $context['authenticated'] = true;
         $context['permissions'] = (new \App\Utils\Permissions())->forRole('user');
         $context['logout_csrf'] = 'logout-token';
         $context['name'] = '<script>alert(1)</script>';
+        $context['current_user'] = ['name' => '<b>Hery</b>', 'role' => 'manager'];
         $html = $twig->render('auth/account.twig', $context);
         self::assertStringContainsString('&lt;script&gt;', $html);
+        self::assertStringContainsString('&lt;b&gt;Hery&lt;/b&gt;', $html);
+        self::assertStringContainsString('>Gestionnaire<', $html);
+        self::assertStringContainsString('class="active" aria-current="page">Mon profil<', $html);
         self::assertStringContainsString('action="/shop/deconnexion"', $html);
         self::assertStringContainsString('logout-token', $html);
         self::assertStringContainsString('href="/shop/clients"', $html);

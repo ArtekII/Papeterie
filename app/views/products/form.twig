@@ -1,62 +1,59 @@
 {% extends 'layout.twig' %}
-
-{% block title %}{{ mode == 'edit' ? 'Modifier le produit' : 'Nouveau produit' }} — Produits{% endblock %}
-
+{% set editing = mode == 'edit' %}
+{% block title %}{{ editing ? 'Modifier le produit' : 'Nouveau produit' }} — Papeterie{% endblock %}
+{% block nav %}products{% endblock %}
+{% block heading %}{{ editing ? 'Modifier le produit' : 'Nouveau produit' }}{% endblock %}
 {% block body %}
-<div class="card">
-    <p class="muted"><a href="{{ base_url }}produits">← Retour à la liste</a></p>
-    <h1>{{ mode == 'edit' ? 'Modifier le produit' : 'Nouveau produit' }}</h1>
-
-    <form method="post" action="{{ mode == 'edit' ? base_url ~ 'produits/' ~ product.id : base_url ~ 'produits' }}">
+{% set errors = errors|default({}) %}
+<section class="card">
+    {% if errors is not empty %}
+        <div class="alert error" role="alert" tabindex="-1">
+            <strong>{{ errors|length }} {{ errors|length > 1 ? 'champs à corriger' : 'champ à corriger' }} avant d’enregistrer.</strong>
+            <p>{{ errors|join(' ') }}</p>
+        </div>
+    {% endif %}
+    <form class="form" method="post" action="{{ editing ? base_url ~ 'produits/' ~ product.id : base_url ~ 'produits' }}" novalidate>
         <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
 
-        <div style="margin-bottom: 1rem;">
-            <label for="name">Nom *</label><br>
-            <input id="name" name="name" type="text" value="{{ product.name ?? '' }}" maxlength="150" required style="width:100%; padding:0.5rem;">
-            {% if errors.name is defined %}
-                <div style="color:#f87171; margin-top:0.25rem;">{{ errors.name }}</div>
-            {% endif %}
+        <div class="field{{ errors.name is defined ? ' has-error' }}">
+            <label for="name">Nom <span class="required" aria-hidden="true">*</span></label>
+            <input id="name" name="name" type="text" value="{{ product.name ?? '' }}" maxlength="150" required{% if errors.name is defined %} aria-invalid="true" aria-describedby="name-error"{% endif %}>
+            {% if errors.name is defined %}<p class="field-error" id="name-error">{{ errors.name }}</p>{% endif %}
         </div>
 
-        <div style="margin-bottom: 1rem;">
-            <label for="category_id">Catégorie *</label><br>
-            <select id="category_id" name="category_id" required style="width:100%; padding:0.5rem;">
-                <option value="">— Choisir une catégorie —</option>
+        <div class="field{{ errors.category_id is defined ? ' has-error' }}">
+            <label for="category_id">Catégorie <span class="required" aria-hidden="true">*</span></label>
+            <select id="category_id" name="category_id" required{% if errors.category_id is defined %} aria-invalid="true" aria-describedby="category-error"{% endif %}>
+                <option value="">Choisir une catégorie</option>
                 {% for category in categories %}
                     <option value="{{ category.id }}"{% if product.category_id == category.id %} selected{% endif %}>{{ category.name }}</option>
                 {% endfor %}
             </select>
-            {% if errors.category_id is defined %}
-                <div style="color:#f87171; margin-top:0.25rem;">{{ errors.category_id }}</div>
-            {% endif %}
+            {% if errors.category_id is defined %}<p class="field-error" id="category-error">{{ errors.category_id }}</p>{% endif %}
         </div>
 
-        <div style="margin-bottom: 1rem;">
-            <label for="description">Description</label><br>
-            <textarea id="description" name="description" rows="3" maxlength="1000" style="width:100%; padding:0.5rem;">{{ product.description ?? '' }}</textarea>
-            {% if errors.description is defined %}
-                <div style="color:#f87171; margin-top:0.25rem;">{{ errors.description }}</div>
-            {% endif %}
+        <div class="field{{ errors.description is defined ? ' has-error' }}">
+            <label for="description">Description</label>
+            <textarea id="description" name="description" rows="3" maxlength="1000" aria-describedby="{{ errors.description is defined ? 'description-error' : 'description-hint' }}"{% if errors.description is defined %} aria-invalid="true"{% endif %}>{{ product.description ?? '' }}</textarea>
+            {% if errors.description is defined %}<p class="field-error" id="description-error">{{ errors.description }}</p>{% else %}<p class="hint" id="description-hint">Facultatif.</p>{% endif %}
         </div>
 
-        <div style="margin-bottom: 1rem;">
-            <label for="price">Prix *</label><br>
-            <input id="price" name="price" type="number" step="0.01" min="0" value="{{ product.price ?? '' }}" required style="width:100%; padding:0.5rem;">
-            {% if errors.price is defined %}
-                <div style="color:#f87171; margin-top:0.25rem;">{{ errors.price }}</div>
-            {% endif %}
+        <div class="field{{ errors.price is defined ? ' has-error' }}">
+            <label for="price">Prix (Ar) <span class="required" aria-hidden="true">*</span></label>
+            <input id="price" name="price" type="text" inputmode="decimal" value="{{ product.price ?? '' }}" required aria-describedby="{{ errors.price is defined ? 'price-error' : 'price-hint' }}"{% if errors.price is defined %} aria-invalid="true"{% endif %}>
+            {% if errors.price is defined %}<p class="field-error" id="price-error">{{ errors.price }}</p>{% else %}<p class="hint" id="price-hint">Par exemple 1500 ou 1500,50.</p>{% endif %}
         </div>
 
-        <div style="margin-bottom: 1rem;">
-            <label for="stock">Stock *</label><br>
-            <input id="stock" name="stock" type="number" step="1" min="0" value="{{ product.stock ?? '' }}" required style="width:100%; padding:0.5rem;">
-            {% if errors.stock is defined %}
-                <div style="color:#f87171; margin-top:0.25rem;">{{ errors.stock }}</div>
-            {% endif %}
+        <div class="field{{ errors.stock is defined ? ' has-error' }}">
+            <label for="stock">Stock <span class="required" aria-hidden="true">*</span></label>
+            <input id="stock" name="stock" type="number" step="1" min="0" value="{{ product.stock ?? '' }}" required{% if errors.stock is defined %} aria-invalid="true" aria-describedby="stock-error"{% endif %}>
+            {% if errors.stock is defined %}<p class="field-error" id="stock-error">{{ errors.stock }}</p>{% endif %}
         </div>
 
-        <button type="submit">Enregistrer</button>
-        <a href="{{ base_url }}produits" style="margin-left: 1rem;">Annuler</a>
+        <div class="form-actions">
+            <button class="button primary" type="submit">Enregistrer le produit</button>
+            <a class="button secondary" href="{{ base_url }}produits">Annuler</a>
+        </div>
     </form>
-</div>
+</section>
 {% endblock %}

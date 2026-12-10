@@ -8,15 +8,12 @@ use flight\ActiveRecord;
 use flight\database\SimplePdo;
 
 /**
- * @property int $id
- * @property string $name
- * @property string $price
- * @property int $stock
- * @property int $category_id
- * @property string $name
+ * @property int         $id
+ * @property int         $category_id
+ * @property string      $name
  * @property string|null $description
- * @property float|string $price
- * @property int $stock
+ * @property int|float|string $price NUMERIC column (driver decides the PHP type)
+ * @property int         $stock
  * @property string|null $created_at
  * @property string|null $updated_at
  * @property string|null $deleted_at

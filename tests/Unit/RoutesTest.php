@@ -81,4 +81,35 @@ class RoutesTest extends TestCase
         }
         self::assertSame(6, $productRoutes);
     }
+
+    /**
+     * Flight hands URL parameters such as @id to controllers as strings. With
+     * strict_types an `int $id` signature turns every such page into a TypeError.
+     */
+    public function testRouteHandlersAcceptStringParameters(): void
+    {
+        $app = new \flight\Engine();
+        $guard = new \App\Middleware\PermissionMiddleware(
+            $app, $this->createMock(\flight\Session::class),
+            new \flight\database\SimplePdo('sqlite::memory:'),
+            new \App\Utils\Config([]), new \App\Utils\Permissions()
+        );
+        $container = $this->createMock(\Dice\Dice::class);
+        $container->method('create')->willReturn($guard);
+        $router = new Router();
+        require __DIR__ . '/../../app/config/routes.php';
+
+        $checked = 0;
+        foreach ($router->getRoutes() as $route) {
+            if (strpos($route->pattern, '@') === false || !is_array($route->callback)) {
+                continue;
+            }
+            $method = new \ReflectionMethod($route->callback[0], $route->callback[1]);
+            $type = $method->getParameters()[0]->getType();
+            $accepts = $type === null || ($type instanceof \ReflectionNamedType ? $type->getName() === 'string' : strpos((string) $type, 'string') !== false);
+            self::assertTrue($accepts, $route->pattern . ' → ' . $route->callback[0] . '::' . $route->callback[1]);
+            $checked++;
+        }
+        self::assertGreaterThan(10, $checked);
+    }
 }

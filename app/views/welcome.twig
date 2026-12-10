@@ -1,14 +1,28 @@
 {% extends 'layout.twig' %}
 {% block title %}Accueil — Papeterie{% endblock %}
+{% block nav %}dashboard{% endblock %}
+{% block heading %}Tableau de bord{% endblock %}
 {% block body %}
-<div class="card">
-    <h1>Bienvenue à la papeterie</h1>
-    {% if authenticated|default(false) %}
-        <p>Votre session est ouverte.</p>
-        <a href="{{ base_url }}compte">Accéder à mon compte</a>
-    {% else %}
-        <p>Connectez-vous pour accéder à votre compte.</p>
-        <p><a href="{{ base_url }}connexion">Se connecter</a> · <a href="{{ base_url }}inscription">Créer un compte</a></p>
-    {% endif %}
-</div>
+{% if not authenticated|default(false) %}
+    <div class="card">
+        <h1>Bienvenue</h1>
+        <p class="lead">Connectez-vous pour gérer les clients, les produits et les commandes de la papeterie.</p>
+        <div class="actions">
+            <a class="button primary" href="{{ base_url }}connexion">Se connecter</a>
+            <a class="button secondary" href="{{ base_url }}inscription">Créer un compte</a>
+        </div>
+    </div>
+{% else %}
+    {% set user = current_user|default(null) %}
+    <section class="card">
+        <h2>Bonjour{{ user ? ' ' ~ user.name }}</h2>
+        <p class="lead">Que souhaitez-vous faire ?</p>
+        <div class="actions">
+            {% if permissions['orders.create']|default(false) %}<a class="button primary" href="{{ base_url }}commandes/nouvelle">Nouvelle commande</a>{% endif %}
+            {% if permissions['orders.view']|default(false) %}<a class="button secondary" href="{{ base_url }}commandes">Voir les commandes</a>{% endif %}
+            {% if permissions['clients.view']|default(false) %}<a class="button secondary" href="{{ base_url }}clients">Voir les clients</a>{% endif %}
+            {% if permissions['products.view']|default(false) %}<a class="button secondary" href="{{ base_url }}produits">Voir les produits</a>{% endif %}
+        </div>
+    </section>
+{% endif %}
 {% endblock %}

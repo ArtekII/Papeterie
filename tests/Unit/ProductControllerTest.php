@@ -97,13 +97,21 @@ class ProductControllerTest extends TestCase
     {
         $app = $this->getMockBuilder(Engine::class)
             ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
+            ->addMethods(['render', 'halt', 'response'])
             ->getMock();
 
-        $app->expects($this->never())->method('render');
+        $response = new \flight\net\Response();
+        $app->method('response')->willReturn($response);
+        $app->expects($this->never())->method('halt');
         $app->expects($this->once())
-            ->method('halt')
-            ->with(404, 'Produit introuvable');
+            ->method('render')
+            ->with(
+                'errors/not_found',
+                $this->callback(static function (array $data): bool {
+                    return strpos($data['message'], 'n° 999') !== false
+                        && $data['back_path'] === 'produits';
+                })
+            );
 
         $db = $this->getMockBuilder(SimplePdo::class)
             ->disableOriginalConstructor()
@@ -113,6 +121,7 @@ class ProductControllerTest extends TestCase
 
         $controller = new ProductController($app, $db);
         $controller->show(999);
+        self::assertSame(404, $response->status());
     }
 
     public function testCreateRendersFormWithCategories(): void
@@ -413,13 +422,21 @@ class ProductControllerTest extends TestCase
     {
         $app = $this->getMockBuilder(Engine::class)
             ->disableOriginalConstructor()
-            ->addMethods(['render', 'halt'])
+            ->addMethods(['render', 'halt', 'response'])
             ->getMock();
 
-        $app->expects($this->never())->method('render');
+        $response = new \flight\net\Response();
+        $app->method('response')->willReturn($response);
+        $app->expects($this->never())->method('halt');
         $app->expects($this->once())
-            ->method('halt')
-            ->with(404, 'Produit introuvable');
+            ->method('render')
+            ->with(
+                'errors/not_found',
+                $this->callback(static function (array $data): bool {
+                    return strpos($data['message'], 'n° 999') !== false
+                        && $data['back_path'] === 'produits';
+                })
+            );
 
         $db = $this->getMockBuilder(SimplePdo::class)
             ->disableOriginalConstructor()
@@ -429,5 +446,6 @@ class ProductControllerTest extends TestCase
 
         $controller = new ProductController($app, $db);
         $controller->edit(999);
+        self::assertSame(404, $response->status());
     }
 }

@@ -128,9 +128,18 @@ $app->map('render', function (string $template, array $data = []) use ($app, $tw
         $session->set('auth_csrf', $token);
     }
     $data['authenticated'] = $authenticated;
+    // Shown in the top bar of every page (name + role badge).
+    $data['current_user'] = $user !== null ? ['name' => $user->name, 'role' => $user->role] : null;
     $data['logout_csrf'] = $token;
     $data['form_csrf'] = $token;
     $app->response()->write($twig->render($template, $data));
+});
+
+// Unknown URLs get the same "Page introuvable" page as missing records.
+$app->map('notFound', function () use ($app) {
+    $app->response()->clearBody()->status(404);
+    $app->render('errors/not_found');
+    $app->response()->send();
 });
 
 // ---------------------------------------------------------------------------

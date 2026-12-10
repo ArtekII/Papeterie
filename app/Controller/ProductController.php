@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Model\Product;
 use flight\database\SimplePdo;
 use flight\Engine;
+use flight\Session;
 use flight\util\Collection;
 
 class ProductController
@@ -19,13 +19,17 @@ class ProductController
     /** @var SimplePdo */
     private $db;
 
+    /** @var Session|null */
+    private $session;
+
     /**
      * @param Engine $app
      */
-    public function __construct(Engine $app, SimplePdo $db)
+    public function __construct(Engine $app, SimplePdo $db, ?Session $session = null)
     {
         $this->app = $app;
         $this->db = $db;
+        $this->session = $session;
     }
 
     public function index(): void
@@ -60,6 +64,9 @@ class ProductController
             'page' => $page,
             'totalPages' => $totalPages,
             'total' => $total,
+            'first' => $total === 0 ? 0 : $offset + 1,
+            'last' => min($offset + self::PER_PAGE, $total),
+            'flash' => $this->pullFlash(),
         ]);
     }
 
@@ -70,7 +77,7 @@ class ProductController
     {
         $product = $this->findActiveProduct((int) $id);
         if ($product === null) {
-            $this->app->halt(404, 'Produit introuvable');
+            $this->notFound((int) $id);
             return;
         }
 
@@ -105,10 +112,13 @@ class ProductController
             return;
         }
 
-        $record = new Product($this->db);
-        $this->assignProduct($record, $product);
-        $record->insert();
+        $now = date('Y-m-d H:i:s');
+        $this->db->insert('products', $this->productColumns($product) + [
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
 
+        $this->flash('Produit enregistré.');
         $this->app->redirect($this->productsUrl());
     }
 
@@ -119,7 +129,7 @@ class ProductController
     {
         $product = $this->findActiveProduct((int) $id);
         if ($product === null) {
-            $this->app->halt(404, 'Produit introuvable');
+            $this->notFound((int) $id);
             return;
         }
 
@@ -139,7 +149,7 @@ class ProductController
         $id = (int) $id;
         $existing = $this->findActiveProduct($id);
         if ($existing === null) {
-            $this->app->halt(404, 'Produit introuvable');
+            $this->notFound($id);
             return;
         }
 
@@ -158,25 +168,32 @@ class ProductController
             return;
         }
 
-        $record = (new Product($this->db))->activeById($id);
-        if ($record === null) {
-            $this->app->halt(404, 'Produit introuvable');
-            return;
-        }
-        $this->assignProduct($record, $product);
-        $record->save();
+        $this->db->update(
+            'products',
+            $this->productColumns($product) + ['updated_at' => date('Y-m-d H:i:s')],
+            'id = ? AND deleted_at IS NULL',
+            [$id]
+        );
 
+        $this->flash('Produit mis à jour.');
         $this->app->redirect($this->productsUrl());
     }
 
-    /** @param array{name:string,category_id:string,description:?string,price:string,stock:string,id?:int} $data */
-    private function assignProduct(Product $product, array $data): void
+    /**
+     * Validated form data converted to column values.
+     *
+     * @param array{name:string,category_id:string,description:?string,price:string,stock:string,id?:int} $data
+     * @return array{category_id:int,name:string,description:?string,price:float,stock:int}
+     */
+    private function productColumns(array $data): array
     {
-        $product->category_id = (int) $data['category_id'];
-        $product->name = $data['name'];
-        $product->description = $data['description'];
-        $product->price = $data['price'];
-        $product->stock = (int) $data['stock'];
+        return [
+            'category_id' => (int) $data['category_id'],
+            'name' => $data['name'],
+            'description' => $data['description'],
+            'price' => (float) $data['price'],
+            'stock' => (int) $data['stock'],
+        ];
     }
 
     private function findActiveProduct(int $id): ?Collection
@@ -320,6 +337,38 @@ class ProductController
         }
 
         return $errors;
+    }
+
+    private function notFound(int $id): void
+    {
+        $this->app->response()->status(404);
+        $this->app->render('errors/not_found', [
+            'message' => "Le produit n° {$id} n’existe pas ou a été supprimé. Le lien est peut-être erroné.",
+            'back_path' => 'produits',
+            'back_label' => 'Retour à la liste des produits',
+            'section' => 'products',
+        ]);
+    }
+
+    private function flash(string $message): void
+    {
+        if ($this->session !== null) {
+            $this->session->set('products_flash', $message);
+        }
+    }
+
+    private function pullFlash(): ?string
+    {
+        if ($this->session === null) {
+            return null;
+        }
+        $message = $this->session->get('products_flash');
+        if ($message === null) {
+            return null;
+        }
+        $this->session->delete('products_flash');
+
+        return is_string($message) ? $message : null;
     }
 
     private function productsUrl(): string

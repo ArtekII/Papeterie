@@ -4,85 +4,54 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Papeterie{% endblock %}</title>
-    <style nonce="{{ csp_nonce }}">
-        :root {
-            --bg: #0f1419;
-            --panel: #1a2332;
-            --text: #e7ecf3;
-            --muted: #8b9bb4;
-            --accent: #3d8bfd;
-            --border: #2a3548;
-        }
-        * { box-sizing: border-box; }
-        body {
-            margin: 0;
-            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-            background: var(--bg);
-            color: var(--text);
-            line-height: 1.5;
-            min-height: 100vh;
-        }
-        a { color: var(--accent); text-decoration: none; }
-        a:hover { text-decoration: underline; }
-        header {
-            border-bottom: 1px solid var(--border);
-            padding: 1rem 1.5rem;
-            display: flex;
-            gap: 1.5rem;
-            align-items: center;
-            background: var(--panel);
-        }
-        header .brand { font-weight: 700; letter-spacing: 0.02em; }
-        header nav { display: flex; gap: 1rem; font-size: 0.95rem; }
-        main { max-width: 720px; margin: 2rem auto; padding: 0 1.5rem; }
-        .card {
-            background: var(--panel);
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            padding: 1.5rem;
-            margin-bottom: 1rem;
-        }
-        h1 { margin-top: 0; font-size: 1.75rem; }
-        .muted { color: var(--muted); font-size: 0.9rem; }
-        ul.posts { list-style: none; padding: 0; margin: 0; }
-        ul.posts li { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
-        ul.posts li:last-child { border-bottom: none; }
-        code {
-            background: #0b1018;
-            padding: 0.15rem 0.4rem;
-            border-radius: 4px;
-            font-size: 0.9em;
-        }
-    </style>
+    <link rel="stylesheet" href="{{ base_url }}css/app.css">
     {% block head %}{% endblock %}
 </head>
+{% set active = block('nav') is defined ? block('nav')|trim : '' %}
+{% set user = current_user|default(null) %}
 <body>
-    <header>
-        <div class="brand">Papeterie</div>
-        <nav>
-            <a href="{{ base_url }}">Accueil</a>
-            {% if authenticated|default(false) %}
-                <a href="{{ base_url }}compte">Mon compte</a>
+{% if authenticated|default(false) %}
+    <div class="app-shell">
+        <aside class="app-sidebar" aria-label="Navigation principale">
+            <a class="app-brand" href="{{ base_url }}">Papeterie</a>
+            <nav>
+                <a href="{{ base_url }}"{% if active == 'dashboard' %} class="active" aria-current="page"{% endif %}>Tableau de bord</a>
                 {% if permissions['clients.view']|default(false) %}
-                    <a href="{{ base_url }}clients">Clients</a>
+                    <a href="{{ base_url }}clients"{% if active == 'clients' %} class="active" aria-current="page"{% endif %}>Clients</a>
+                {% endif %}
+                {% if permissions['products.view']|default(false) %}
+                    <a href="{{ base_url }}produits"{% if active == 'products' %} class="active" aria-current="page"{% endif %}>Produits</a>
                 {% endif %}
                 {% if permissions['orders.view']|default(false) %}
-                    <a href="{{ base_url }}commandes">Commandes</a>
-                {% if permissions['products.view']|default(false) %}
-                    <a href="{{ base_url }}produits">Produits</a>
+                    <a href="{{ base_url }}commandes"{% if active == 'orders' %} class="active" aria-current="page"{% endif %}>Commandes</a>
                 {% endif %}
-                <form method="post" action="{{ base_url }}deconnexion">
-                    <input type="hidden" name="csrf_token" value="{{ logout_csrf }}">
-                    <button type="submit">Déconnexion</button>
-                </form>
-            {% else %}
-                <a href="{{ base_url }}inscription">Inscription</a>
-                <a href="{{ base_url }}connexion">Connexion</a>
-            {% endif %}
-        </nav>
-    </header>
-    <main>
-        {% block body %}{% endblock %}
+                <a href="{{ base_url }}compte"{% if active == 'profile' %} class="active" aria-current="page"{% endif %}>Mon profil</a>
+            </nav>
+        </aside>
+        <div class="app-workspace">
+            <header class="app-topbar">
+                <h1>{% block heading %}Papeterie{% endblock %}</h1>
+                <div class="app-user">
+                    {% if user %}
+                        <span class="role-badge">{{ user.role == 'admin' ? 'Administrateur' : (user.role == 'manager' ? 'Gestionnaire' : 'Vendeur') }}</span>
+                        <span>{{ user.name }} ·</span>
+                    {% endif %}
+                    <form method="post" action="{{ base_url }}deconnexion">
+                        <input type="hidden" name="csrf_token" value="{{ logout_csrf|default('') }}">
+                        <button class="text-button" type="submit">Se déconnecter</button>
+                    </form>
+                </div>
+            </header>
+            <main>
+                {% block body %}{% endblock %}
+            </main>
+        </div>
+    </div>
+{% else %}
+    <main class="auth-shell">
+        <div class="brand">Papeterie</div>
+        {{ block('body') }}
     </main>
+{% endif %}
 </body>
 </html>

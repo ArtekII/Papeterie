@@ -1,49 +1,66 @@
 {% extends 'layout.twig' %}
-
 {% block title %}Clients — Papeterie{% endblock %}
-
+{% block nav %}clients{% endblock %}
+{% block heading %}Clients{% endblock %}
 {% block body %}
-<div class="card">
-    <h1>Clients</h1>
-    <p class="muted">{{ total }} client(s){% if permissions['clients.create']|default(false) %} · <a href="{{ base_url }}clients/nouveau">Nouveau client</a>{% endif %}</p>
+{% set can_create = permissions['clients.create']|default(false) %}
+{% if flash|default(null) %}<div class="alert success" role="status">{{ flash }}</div>{% endif %}
+<section class="card">
+    <div class="card-header">
+        <p class="summary-line">{{ total }} client{{ total > 1 ? 's' }} · trié par nom (A à Z)</p>
+        {% if can_create %}<a class="button primary" href="{{ base_url }}clients/nouveau">Ajouter un client</a>{% endif %}
+    </div>
 
     {% if clients is empty %}
-        <p>Aucun client pour le moment.</p>
+        <div class="empty-state">
+            <svg width="34" height="40" viewBox="0 0 34 40" aria-hidden="true" focusable="false">
+                <rect x="2" y="2" width="30" height="36" rx="4" fill="#fff" stroke="#14213d" stroke-width="2.5"/>
+                <rect x="8" y="9" width="18" height="4" rx="1" fill="#f5d547"/>
+                <path d="M8 19h18M8 25h12" stroke="#bcc6d6" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <h2>Aucun client pour le moment</h2>
+            <p>Les clients enregistrés apparaîtront ici.{% if can_create %} Commencez par créer une première fiche client.{% endif %}</p>
+            {% if can_create %}<div class="actions"><a class="button primary" href="{{ base_url }}clients/nouveau">Ajouter un client</a></div>{% endif %}
+        </div>
     {% else %}
-        <table style="width:100%; border-collapse: collapse;">
-            <thead>
-                <tr>
-                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">#</th>
-                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">Nom</th>
-                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">Email</th>
-                    <th style="text-align:left; padding: 0.5rem; border-bottom: 1px solid var(--border);">Téléphone</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for client in clients %}
+        <div class="table-scroll">
+            <table class="table">
+                <thead>
                     <tr>
-                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.id }}</td>
-                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">
-                            <a href="{{ base_url }}clients/{{ client.id }}">{{ client.name }}</a>
-                        </td>
-                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.email ?? '-' }}</td>
-                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">{{ client.phone ?? '-' }}</td>
+                        <th scope="col">Nom</th>
+                        <th scope="col">E-mail</th>
+                        <th scope="col">Téléphone</th>
+                        <th scope="col">Commandes</th>
+                        {% if permissions['clients.update']|default(false) or permissions['clients.delete']|default(false) %}<th scope="col">Actions</th>{% endif %}
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-
-        {% if totalPages > 1 %}
-            <p class="muted" style="margin-top: 1rem;">
-                Page {{ page }} / {{ totalPages }}
-                {% if page > 1 %}
-                    · <a href="{{ base_url }}clients?page={{ page - 1 }}">Précédent</a>
-                {% endif %}
-                {% if page < totalPages %}
-                    · <a href="{{ base_url }}clients?page={{ page + 1 }}">Suivant</a>
-                {% endif %}
-            </p>
-        {% endif %}
+                </thead>
+                <tbody>
+                    {% for client in clients %}
+                        <tr>
+                            <td><a href="{{ base_url }}clients/{{ client.id }}">{{ client.name }}</a></td>
+                            <td>{{ client.email ?? '—' }}</td>
+                            <td>{{ client.phone ?? '—' }}</td>
+                            <td>{{ client.order_count ?? 0 }}</td>
+                            {% if permissions['clients.update']|default(false) or permissions['clients.delete']|default(false) %}
+                                <td><div class="row-actions">
+                                    {% if permissions['clients.update']|default(false) %}<a class="button secondary small" href="{{ base_url }}clients/{{ client.id }}/modifier" aria-label="Modifier {{ client.name }}">Modifier</a>{% endif %}
+                                    {% if permissions['clients.delete']|default(false) %}<a class="button secondary small" href="{{ base_url }}clients/{{ client.id }}/supprimer" aria-label="Supprimer {{ client.name }}">Supprimer</a>{% endif %}
+                                </div></td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <nav class="pagination" aria-label="Pagination des clients">
+            <p class="hint">Clients {{ first|default(1) }} à {{ last|default(total) }} sur {{ total }} · page {{ page }} sur {{ totalPages }}</p>
+            {% if totalPages > 1 %}
+                <div class="actions">
+                    {% if page > 1 %}<a class="button secondary" rel="prev" href="{{ base_url }}clients?page={{ page - 1 }}">Précédent</a>{% else %}<span class="button secondary" aria-disabled="true">Précédent</span>{% endif %}
+                    {% if page < totalPages %}<a class="button secondary" rel="next" href="{{ base_url }}clients?page={{ page + 1 }}">Suivant</a>{% else %}<span class="button secondary" aria-disabled="true">Suivant</span>{% endif %}
+                </div>
+            {% endif %}
+        </nav>
     {% endif %}
-</div>
+</section>
 {% endblock %}

@@ -3,7 +3,7 @@
 {% block body %}
 <div class="card">
     <h1>Votre compte a été créé</h1>
-    <p>Votre inscription est terminée.</p>
-    <a href="{{ base_url }}connexion">Se connecter</a>
+    <div class="alert success" role="status"><p>Votre inscription est terminée.</p></div>
+    <a class="button primary" href="{{ base_url }}connexion">Se connecter</a>
 </div>
 {% endblock %}

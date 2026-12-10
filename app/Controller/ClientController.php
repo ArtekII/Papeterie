@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use flight\database\SimplePdo;
 use flight\Engine;
+use flight\Session;
 use flight\util\Collection;
 
 class ClientController
@@ -18,18 +19,22 @@ class ClientController
     /** @var SimplePdo */
     private $db;
 
+    /** @var Session|null */
+    private $session;
+
     /**
      * @param Engine $app
      */
-    public function __construct(Engine $app, SimplePdo $db)
+    public function __construct(Engine $app, SimplePdo $db, ?Session $session = null)
     {
         $this->app = $app;
         $this->db = $db;
+        $this->session = $session;
     }
 
     public function index(): void
     {
-        $page = (int) $this->app->request()->query['page'];
+        $page = (int) ($this->app->request()->query['page'] ?? 1);
         if ($page < 1) {
             $page = 1;
         }
@@ -45,7 +50,12 @@ class ClientController
 
         $offset = ($page - 1) * self::PER_PAGE;
         $clients = $this->db->fetchAll(
-            'SELECT * FROM clients WHERE deleted_at IS NULL ORDER BY id DESC LIMIT ? OFFSET ?',
+            'SELECT c.*,
+                    (SELECT COUNT(*) FROM orders o WHERE o.client_id = c.id AND o.deleted_at IS NULL) AS order_count
+             FROM clients c
+             WHERE c.deleted_at IS NULL
+             ORDER BY LOWER(c.name), c.id
+             LIMIT ? OFFSET ?',
             [self::PER_PAGE, $offset]
         );
 
@@ -54,6 +64,9 @@ class ClientController
             'page' => $page,
             'totalPages' => $totalPages,
             'total' => $total,
+            'first' => $total === 0 ? 0 : $offset + 1,
+            'last' => min($offset + self::PER_PAGE, $total),
+            'flash' => $this->pullFlash(),
         ]);
     }
 
@@ -91,6 +104,7 @@ class ClientController
             'updated_at' => $now,
         ]);
 
+        $this->flash('Client enregistré.');
         $this->app->redirect($this->clientsUrl());
     }
 
@@ -101,7 +115,7 @@ class ClientController
     {
         $client = $this->findActiveClient((int) $id);
         if ($client === null) {
-            $this->app->halt(404, 'Client introuvable');
+            $this->notFound((int) $id);
             return;
         }
 
@@ -117,7 +131,7 @@ class ClientController
     {
         $client = $this->findActiveClient((int) $id);
         if ($client === null) {
-            $this->app->halt(404, 'Client introuvable');
+            $this->notFound((int) $id);
             return;
         }
 
@@ -136,7 +150,7 @@ class ClientController
         $id = (int) $id;
         $existing = $this->findActiveClient($id);
         if ($existing === null) {
-            $this->app->halt(404, 'Client introuvable');
+            $this->notFound($id);
             return;
         }
 
@@ -162,6 +176,7 @@ class ClientController
             'updated_at' => date('Y-m-d H:i:s'),
         ], 'id = ? AND deleted_at IS NULL', [$id]);
 
+        $this->flash('Client mis à jour.');
         $this->app->redirect($this->clientsUrl());
     }
 
@@ -172,7 +187,7 @@ class ClientController
     {
         $client = $this->findActiveClient((int) $id);
         if ($client === null) {
-            $this->app->halt(404, 'Client introuvable');
+            $this->notFound((int) $id);
             return;
         }
 
@@ -189,7 +204,7 @@ class ClientController
         $id = (int) $id;
         $client = $this->findActiveClient($id);
         if ($client === null) {
-            $this->app->halt(404, 'Client introuvable');
+            $this->notFound($id);
             return;
         }
 
@@ -199,6 +214,7 @@ class ClientController
             'updated_at' => $now,
         ], 'id = ? AND deleted_at IS NULL', [$id]);
 
+        $this->flash('Client supprimé.');
         $this->app->redirect($this->clientsUrl());
     }
 
@@ -311,6 +327,38 @@ class ClientController
         }
 
         return $errors;
+    }
+
+    private function notFound(int $id): void
+    {
+        $this->app->response()->status(404);
+        $this->app->render('errors/not_found', [
+            'message' => "Le client n° {$id} n’existe pas ou a été supprimé. Le lien est peut-être erroné.",
+            'back_path' => 'clients',
+            'back_label' => 'Retour à la liste des clients',
+            'section' => 'clients',
+        ]);
+    }
+
+    private function flash(string $message): void
+    {
+        if ($this->session !== null) {
+            $this->session->set('clients_flash', $message);
+        }
+    }
+
+    private function pullFlash(): ?string
+    {
+        if ($this->session === null) {
+            return null;
+        }
+        $message = $this->session->get('clients_flash');
+        if ($message === null) {
+            return null;
+        }
+        $this->session->delete('clients_flash');
+
+        return is_string($message) ? $message : null;
     }
 
     private function clientsUrl(): string

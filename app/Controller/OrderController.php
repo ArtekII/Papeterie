@@ -107,8 +107,10 @@ class OrderController
         $this->app->response()->header('Location', $this->config->baseUrl() . 'commandes/' . $id);
     }
 
-    public function edit(int $id): void
+    /** @param string|int $id Route parameter */
+    public function edit($id): void
     {
+        $id = (int) $id;
         $order = $this->editable($id);
         if ($order === null) { return; }
         $rows = [];
@@ -120,8 +122,10 @@ class OrderController
         $this->form((string) $order->client_id, $rows, [], $order);
     }
 
-    public function update(int $id): void
+    /** @param string|int $id Route parameter */
+    public function update($id): void
     {
+        $id = (int) $id;
         $order = $this->editable($id);
         if ($order === null) { return; }
         $rows = $this->inputRows();
@@ -184,8 +188,10 @@ class OrderController
         return $rows;
     }
 
-    public function changeStatus(int $id): void
+    /** @param string|int $id Route parameter */
+    public function changeStatus($id): void
     {
+        $id = (int) $id;
         $userId = $this->session->get('user_id');
         if (!is_int($userId)) {
             $this->app->halt(403, 'Accès interdit.');
@@ -199,7 +205,7 @@ class OrderController
                 $this->app->halt($exception->getCode(), $exception->getMessage());
             } else {
                 $this->app->response()->status($exception->getCode());
-                $this->show($id, $exception->getMessage());
+                $this->renderOrder($id, $exception->getMessage());
             }
             return;
         }
@@ -208,12 +214,24 @@ class OrderController
         $this->app->response()->header('Location', $this->config->baseUrl() . 'commandes/' . $id);
     }
 
-    public function show(int $id, string $statusError = ''): void
+    /** @param string|int $id Route parameter */
+    public function show($id): void
+    {
+        $this->renderOrder((int) $id);
+    }
+
+    private function renderOrder(int $id, string $statusError = ''): void
     {
         $order = new Order($this->db);
         $order->find($id);
         if (!$order->isHydrated() || $order->deleted_at !== null) {
-            $this->app->halt(404, 'Commande introuvable.');
+            $this->app->response()->status(404);
+            $this->app->render('errors/not_found', [
+                'message' => "La commande n° {$id} n’existe pas ou a été supprimée. Le lien est peut-être erroné.",
+                'back_path' => 'commandes',
+                'back_label' => 'Retour à la liste des commandes',
+                'section' => 'orders',
+            ]);
             return;
         }
         $client = new Client($this->db);
