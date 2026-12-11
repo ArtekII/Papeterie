@@ -3,6 +3,12 @@
 {% block nav %}profile{% endblock %}
 {% block heading %}Mon profil{% endblock %}
 {% block body %}
+{% if email_verified is defined and not email_verified %}
+<div class="alert error" role="alert">Votre adresse n’est pas encore vérifiée. <a href="{{ base_url }}email/verification">Vérifier mon adresse</a></div>
+{% endif %}
+{% if pending_email|default('') %}
+<div class="alert success" role="status">Adresse en attente : {{ pending_email }}. L’adresse actuelle reste active jusqu’à confirmation. <a href="{{ base_url }}email/verification">Renvoyer le lien</a></div>
+{% endif %}
 {% set profile_errors = profile_errors|default({}) %}
 {% set password_errors = password_errors|default({}) %}
 {% if notice|default('') %}<div class="alert success" role="status">{{ notice }}</div>{% endif %}
@@ -31,6 +37,12 @@
             <label for="profile-email">Adresse e-mail</label>
             <input id="profile-email" name="email" type="email" autocomplete="email" maxlength="254" value="{{ email }}" required{% if profile_errors.email is defined %} aria-invalid="true" aria-describedby="profile-email-error"{% endif %}>
             {% if profile_errors.email is defined %}<p class="field-error" id="profile-email-error">{{ profile_errors.email }}</p>{% endif %}
+        </div>
+        <div class="field{{ profile_errors.current_password is defined ? ' has-error' }}">
+            <label for="profile-current-password">Mot de passe actuel (pour changer d’adresse)</label>
+            <input id="profile-current-password" name="current_password" type="password" autocomplete="current-password" maxlength="72"{% if profile_errors.current_password is defined %} aria-invalid="true" aria-describedby="profile-current-password-error"{% endif %}>
+            {% if profile_errors.current_password is defined %}<p class="field-error" id="profile-current-password-error">{{ profile_errors.current_password }}</p>{% endif %}
+            <p class="hint">Votre adresse actuelle restera active jusqu’à la confirmation de la nouvelle.</p>
         </div>
         <div class="form-actions"><button class="button primary" type="submit">Enregistrer mon profil</button></div>
     </form>

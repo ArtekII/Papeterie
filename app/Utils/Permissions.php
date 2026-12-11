@@ -11,6 +11,7 @@ final class Permissions
     private const MATRIX = [
         'auth.register' => ['guest'],
         'auth.login' => ['guest'],
+        'auth.forgot_password' => ['guest'],
         'auth.logout' => self::MEMBERS,
         'auth.reset_password' => ['guest', 'user', 'manager', 'admin'],
         'clients.view' => self::MEMBERS,

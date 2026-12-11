@@ -1,0 +1,20 @@
+{% extends 'layout.twig' %}
+{% block title %}Vérifier mon adresse — Papeterie{% endblock %}
+{% block body %}
+<section class="card">
+    <h1>Vérification de l’adresse e-mail</h1>
+    {% if notice %}<div class="alert success" role="status">{{ notice }}</div>{% endif %}
+    {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+    {% if email_verified %}
+        <p>Votre adresse est déjà vérifiée.</p>
+    {% else %}
+        <p>Confirmez l’adresse <strong>{{ email }}</strong> à l’aide du lien reçu. Il expire après une heure.</p>
+        <p>Les clients, produits, commandes et archives sont accessibles après vérification de votre adresse actuelle.</p>
+        <form method="post" action="{{ base_url }}email/renvoyer">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="button primary" type="submit">Renvoyer le lien</button>
+        </form>
+    {% endif %}
+    <p><a href="{{ base_url }}compte">Mon profil</a></p>
+</section>
+{% endblock %}

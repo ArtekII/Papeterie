@@ -40,6 +40,7 @@ class ConfigTest extends TestCase
 
         $env = [
             'APP_ENV' => 'production',
+            'APP_URL' => 'https://papeterie.example',
             'APP_DEBUG' => 'false',
             'DB_HOST' => 'db.internal',
             'DB_PASSWORD' => 'secret',
@@ -50,6 +51,7 @@ class ConfigTest extends TestCase
         $config = new Config($merged);
 
         $this->assertSame('production', $config->env());
+        $this->assertSame('https://papeterie.example', $config->get('app.url'));
         $this->assertFalse($config->isDebug());
         $this->assertSame('db.internal', $config->get('database.host'));
         $this->assertSame('secret', $config->get('database.password'));

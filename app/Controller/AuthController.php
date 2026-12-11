@@ -7,6 +7,9 @@ namespace App\Controller;
 use App\Model\User;
 use App\Utils\Config;
 use App\Utils\FormValidation;
+use App\Utils\EmailRequestLimiter;
+use App\Utils\EmailVerification;
+use App\Utils\LocalEmail;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
@@ -22,14 +25,23 @@ class AuthController
     private $session;
     /** @var Config */
     private $config;
+    /** @var EmailRequestLimiter */
+    private $limiter;
+    /** @var EmailVerification */
+    private $verification;
+    /** @var LocalEmail */
+    private $mail;
 
     /** @param Engine $app */
-    public function __construct(Engine $app, SimplePdo $db, Session $session, Config $config)
+    public function __construct(Engine $app, SimplePdo $db, Session $session, Config $config, EmailRequestLimiter $limiter, EmailVerification $verification, LocalEmail $mail)
     {
         $this->app = $app;
         $this->db = $db;
         $this->session = $session;
         $this->config = $config;
+        $this->limiter = $limiter;
+        $this->verification = $verification;
+        $this->mail = $mail;
     }
 
     public function showRegister(): void
@@ -91,6 +103,9 @@ class AuthController
             $this->form(['email' => 'Cette adresse email est déjà utilisée.'], $name, $email);
             return;
         }
+        if ($this->limiter->request($email, 'verification') === 0) {
+            $this->verification->issue($user);
+        }
         $this->session->delete('registration_csrf');
         $this->session->set('registration_complete', true);
         $this->redirect('inscription/terminee', 303);
@@ -151,7 +166,7 @@ class AuthController
         $this->session->regenerate(true);
         $this->session->set('user_id', (int) $user->id);
         $this->session->set('profile_notice', 'Vous êtes connecté.');
-        $this->redirect('compte', 303);
+        $this->redirect($user->email_verified_at === null ? 'email/verification' : 'compte', 303);
     }
 
     public function account(): void
@@ -188,11 +203,29 @@ class AuthController
         } elseif ($this->emailUsedByAnother($email, (int) $user->id)) {
             $errors['email'] = 'Cette adresse email est déjà utilisée.';
         }
+        if (!isset($errors['email']) && $email !== $user->email) {
+            $current = is_string($data['current_password']) ? $data['current_password'] : '';
+            if ($current === '' || strlen($current) > 72 || strpos($current, "\0") !== false || !password_verify($current, $user->password_hash)) {
+                $errors['current_password'] = 'Confirmez votre mot de passe actuel pour changer d’adresse.';
+            }
+        }
+        if ($errors === [] && $email !== $user->email) {
+            $wait = $this->limiter->request($email, 'verification');
+            if ($wait > 0) {
+                $this->app->response()->status(429);
+                $this->app->response()->header('Retry-After', (string) $wait);
+                $this->accountForm($user, ['email' => 'Trop de demandes. Réessayez dans 15 minutes.'], [], $name, $email);
+                return;
+            }
+        }
         if ($errors === []) {
             // Fixed fields only; the account id always comes from the session.
-            $user->copyFrom(['name' => $name, 'email' => $email]);
+            $user->copyFrom(['name' => $name]);
             try {
                 $user->save();
+                if ($email !== $user->email) {
+                    $this->verification->issue($user, $email);
+                }
             } catch (PDOException $exception) {
                 if (!in_array((string) $exception->getCode(), ['23000', '23505'], true)
                     || !$this->emailUsedByAnother($email, (int) $user->id)) {
@@ -206,7 +239,9 @@ class AuthController
             $this->accountForm($user, $errors, [], $name, $email);
             return;
         }
-        $this->session->set('profile_notice', 'Votre profil a été mis à jour.');
+        $this->session->set('profile_notice', $email !== $user->email
+            ? 'Un lien de vérification a été envoyé à la nouvelle adresse. Votre ancienne adresse reste active jusqu’à confirmation.'
+            : 'Votre profil a été mis à jour.');
         $this->redirect('compte');
     }
 
@@ -244,7 +279,10 @@ class AuthController
             $this->accountForm($user, [], $errors);
             return;
         }
-        $user->copyFrom(['password_hash' => password_hash($password, PASSWORD_DEFAULT)])->save();
+        $user->copyFrom([
+            'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+            'pending_email' => null, 'email_verification_token' => null, 'email_verification_expires_at' => null,
+        ])->save();
         $this->session->regenerate(true);
         $this->session->delete('auth_csrf');
         $this->session->set('profile_notice', 'Votre mot de passe a été modifié.');
@@ -287,6 +325,236 @@ class AuthController
             'name' => $name ?? $user->name, 'email' => $email ?? $user->email,
             'csrf_token' => $token, 'notice' => is_string($notice) ? $notice : '',
             'profile_errors' => $profileErrors, 'password_errors' => $passwordErrors,
+            'pending_email' => $user->pending_email, 'email_verified' => $user->email_verified_at !== null,
+        ]);
+    }
+
+    public function showForgotPassword(): void
+    {
+        $token = $this->session->get('auth_csrf');
+        if (!is_string($token)) {
+            $token = bin2hex(random_bytes(32));
+            $this->session->set('auth_csrf', $token);
+        }
+        $this->app->response()->header('Cache-Control', 'no-store');
+        $this->app->render('auth/forgot_password', ['csrf_token' => $token]);
+    }
+
+    public function sendResetLink(): void
+    {
+        $data = $this->app->request()->data;
+        $email = is_string($data['email']) ? strtolower(trim($data['email'])) : '';
+        if (!$this->validAuthToken($data['csrf_token'])) {
+            $this->app->response()->status(403);
+            $this->showForgotPassword();
+            return;
+        }
+        if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $this->app->response()->status(422);
+            $this->showForgotPassword();
+            return;
+        }
+        $wait = $this->limiter->request($email);
+        if ($wait > 0) {
+            $this->app->response()->status(429);
+            $this->app->response()->header('Retry-After', (string) $wait);
+            $this->app->render('auth/forgot_password', [
+                'csrf_token' => $data['csrf_token'], 'email' => $email,
+                'error' => 'Trop de demandes pour cette adresse. Réessayez dans 15 minutes.',
+            ]);
+            return;
+        }
+        $user = (new User($this->db))->activeByEmail($email);
+        if ($user !== null) {
+            $token = bin2hex(random_bytes(32));
+            $user->password_reset_token = $token;
+            $user->password_reset_expires_at = (new \DateTimeImmutable('+1 hour'))->format('Y-m-d H:i:s');
+            $user->save();
+            $this->mail->send('reinitialisation', [
+                'destinataire' => $email,
+                'lien' => $this->mail->link('mot-de-passe-reinitialiser/' . $token),
+                'expiration' => $user->password_reset_expires_at,
+            ]);
+        }
+        // This request displays its feedback here, rather than on the login page.
+        $this->session->delete('auth_notice');
+        $this->session->delete('auth_error');
+        $this->app->response()->header('Cache-Control', 'no-store');
+        $this->app->render('auth/forgot_password', [
+            'csrf_token' => $data['csrf_token'], 'email' => $email,
+            'notice' => 'Si un compte correspond à cette adresse, un lien de réinitialisation vous sera envoyé.',
+        ]);
+    }
+
+    public function showResetPassword(string $token): void
+    {
+        if ((new User($this->db))->activeByPasswordResetToken($token) === null) {
+            $this->invalidResetLink($token);
+            return;
+        }
+        $this->resetForm($token);
+    }
+
+    public function resetPassword(string $token): void
+    {
+        $data = $this->app->request()->data;
+        if (!$this->validAuthToken($data['csrf_token'])) {
+            $this->app->response()->status(403);
+            $this->resetForm($token, [], 'Le formulaire a expiré. Rechargez la page avant de réessayer.');
+            return;
+        }
+        $user = (new User($this->db))->activeByPasswordResetToken($token);
+        if ($user === null) {
+            $this->invalidResetLink($token);
+            return;
+        }
+        $password = is_string($data['password']) ? $data['password'] : '';
+        $confirmation = is_string($data['password_confirmation']) ? $data['password_confirmation'] : '';
+        $errors = [];
+        if (FormValidation::length($password) < 12 || strlen($password) > 72 || strpos($password, "\0") !== false) {
+            $errors['password'] = 'Au moins 12 caractères et au maximum 72 octets, sans caractère nul.';
+        }
+        if ($confirmation === '' || $password !== $confirmation) {
+            $errors['password_confirmation'] = 'Les mots de passe ne correspondent pas.';
+        }
+        if ($errors !== []) {
+            $this->app->response()->status(422);
+            $this->resetForm($token, $errors);
+            return;
+        }
+        if (!$user->consumePasswordResetToken($token, password_hash($password, PASSWORD_DEFAULT))) {
+            $this->invalidResetLink($token);
+            return;
+        }
+        $this->session->delete('auth_csrf');
+        $this->session->regenerate(true);
+        $this->session->set('auth_notice', 'Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.');
+        $this->redirect('connexion');
+    }
+
+    private function invalidResetLink(string $token): void
+    {
+        $this->app->response()->status(400);
+        $this->resetForm($token, [], 'Le lien de réinitialisation est invalide ou a expiré.', true);
+    }
+
+    /** @param array<string, string> $fieldErrors */
+    private function resetForm(string $token, array $fieldErrors = [], string $error = '', bool $invalidToken = false): void
+    {
+        $csrfToken = $this->session->get('auth_csrf');
+        if (!is_string($csrfToken)) {
+            $csrfToken = bin2hex(random_bytes(32));
+            $this->session->set('auth_csrf', $csrfToken);
+        }
+        $this->app->response()->header('Cache-Control', 'no-store');
+        $this->app->render('auth/reset_password', [
+            'token' => $token, 'csrf_token' => $csrfToken, 'field_errors' => $fieldErrors,
+            'error' => $error, 'invalid_token' => $invalidToken,
+        ]);
+    }
+
+    public function verificationPage(): void
+    {
+        $user = $this->accountUser();
+        if ($user === null) {
+            return;
+        }
+        $notice = $this->session->get('verification_notice');
+        $this->session->delete('verification_notice');
+        $this->verificationForm($user, is_string($notice) ? $notice : '');
+    }
+
+    public function resendVerification(): void
+    {
+        $user = $this->accountUser();
+        if ($user === null) {
+            return;
+        }
+        if (!$this->validAuthToken($this->app->request()->data['csrf_token'])) {
+            $this->app->response()->status(403);
+            $this->verificationForm($user, '', 'Le formulaire a expiré. Rechargez la page.');
+            return;
+        }
+        if ($user->email_verified_at !== null && $user->pending_email === null) {
+            $this->redirect('compte');
+            return;
+        }
+        $wait = $this->limiter->request($user->pending_email ?? $user->email, 'verification');
+        if ($wait > 0) {
+            $this->app->response()->status(429);
+            $this->app->response()->header('Retry-After', (string) $wait);
+            $this->verificationForm($user, '', 'Trop de demandes. Réessayez dans 15 minutes.');
+            return;
+        }
+        $this->verification->issue($user);
+        $this->session->set('verification_notice', 'Un nouveau lien de vérification a été envoyé.');
+        $this->redirect('email/verification');
+    }
+
+    private function verificationForm(User $user, string $notice = '', string $error = ''): void
+    {
+        $token = $this->session->get('auth_csrf');
+        if (!is_string($token)) {
+            $token = bin2hex(random_bytes(32));
+            $this->session->set('auth_csrf', $token);
+        }
+        $this->app->response()->header('Cache-Control', 'no-store');
+        $this->app->render('auth/verify_email', [
+            'email' => $user->pending_email ?? $user->email, 'csrf_token' => $token,
+            'email_verified' => $user->email_verified_at !== null && $user->pending_email === null,
+            'notice' => $notice, 'error' => $error,
+        ]);
+    }
+
+    public function showEmailConfirmation(string $token): void
+    {
+        $this->emailConfirmationForm($token);
+    }
+
+    public function confirmEmail(string $token): void
+    {
+        if (!$this->validAuthToken($this->app->request()->data['csrf_token'])) {
+            $this->app->response()->status(403);
+            $this->emailConfirmationForm($token, 'Le formulaire a expiré. Rechargez la page.');
+            return;
+        }
+        $user = (new User($this->db))->activeByEmailVerificationToken($token);
+        try {
+            $confirmed = $user !== null && $user->confirmEmail($token);
+        } catch (PDOException $exception) {
+            if (!in_array((string) $exception->getCode(), ['23000', '23505'], true)) {
+                throw $exception;
+            }
+            $this->app->response()->status(409);
+            $this->emailConfirmationForm($token, 'Cette adresse est désormais utilisée par un autre compte. Choisissez une autre adresse depuis votre profil.');
+            return;
+        }
+        if (!$confirmed) {
+            $this->emailConfirmationForm($token);
+            return;
+        }
+        $this->session->delete('auth_csrf');
+        $this->session->regenerate(true);
+        // Confirmation never logs in the owner of the link in another user's session.
+        $this->app->response()->header('Cache-Control', 'no-store');
+        $this->app->render('auth/confirm_email', ['confirmed' => true]);
+    }
+
+    private function emailConfirmationForm(string $token, string $error = ''): void
+    {
+        $valid = (new User($this->db))->activeByEmailVerificationToken($token) !== null;
+        if (!$valid) {
+            $this->app->response()->status(400);
+            $error = 'Le lien de vérification est invalide ou a expiré.';
+        }
+        $csrf = $this->session->get('auth_csrf');
+        if (!is_string($csrf)) {
+            $csrf = bin2hex(random_bytes(32));
+            $this->session->set('auth_csrf', $csrf);
+        }
+        $this->app->response()->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
+        $this->app->render('auth/confirm_email', [
+            'token' => $token, 'csrf_token' => $csrf, 'valid_token' => $valid, 'error' => $error, 'confirmed' => false,
         ]);
     }
 

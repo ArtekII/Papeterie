@@ -17,12 +17,13 @@ if (!is_string($databasePath) || $databasePath === '') {
 }
 if (!file_exists($databasePath)) {
     $pdo = new PDO('sqlite:' . $databasePath);
-    $schema = file_get_contents($projectRoot . '/migrations/20261208092844_create_papeterie_schema.sql');
+    $schema = file_get_contents($projectRoot . '/schema.sql');
     if (!is_string($schema)) throw new RuntimeException('Missing test schema.');
     $pdo->exec($schema);
     $pdo->prepare('INSERT INTO users (id, name, email, password_hash, role) VALUES (1, ?, ?, ?, ?)')
         ->execute(['Test navigation', 'browser@example.test', password_hash('browser-password-123', PASSWORD_DEFAULT), 'admin']);
     $insert = $pdo->prepare('INSERT INTO clients (name, email) VALUES (?, ?)');
+    $pdo->exec('UPDATE users SET email_verified_at = CURRENT_TIMESTAMP');
     for ($i = 1; $i <= 15; $i++) $insert->execute([sprintf('Client %02d', $i), 'client' . $i . '@example.test']);
     $pdo->exec("INSERT INTO categories (name) VALUES ('Cahiers');
         INSERT INTO products (category_id, name, price, stock) VALUES (1, 'Cahier', 500, 100), (1, 'Stylo', 300, 100);
@@ -42,6 +43,25 @@ $app->set('flight.handle_errors', true);
 $app->set('flight.debug', false);
 $app->set('flight.allow_method_override', false);
 require $projectRoot . '/app/config/services.php';
+// Capture simulated messages beside the disposable database, never in app/log.
+$substitutions[App\Utils\LocalEmail::class] = new class($config, dirname($databasePath)) extends App\Utils\LocalEmail {
+    /** @var string */
+    private $directory;
+    public function __construct(App\Utils\Config $config, string $directory)
+    {
+        parent::__construct($config);
+        $this->directory = $directory;
+    }
+    /** @param array<string, string> $message */
+    public function send(string $kind, array $message): void
+    {
+        file_put_contents($this->directory . '/email-' . $kind . '.json', json_encode($message, JSON_THROW_ON_ERROR));
+    }
+};
+if (!isset($container)) throw new RuntimeException('Missing test dependency container.');
+$container = $container->addRule('*', ['substitutions' => $substitutions]);
+$container = $container->addRule(App\Utils\EmailVerification::class, ['substitutions' => $substitutions]);
+$app->registerContainerHandler(function ($class, $params) use ($container) { return $container->create($class, $params); });
 $router = $app->router();
 require $projectRoot . '/app/config/routes.php';
 $router->get('/__test/error', static function (): void { throw new RuntimeException('PRIVATE SQL password_hash /secret/path.php'); });

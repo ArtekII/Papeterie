@@ -22,3 +22,6 @@ INSERT INTO orders (client_id, user_id, status, total, ordered_at, created_at, u
 INSERT INTO order_lines (order_id, product_id, quantity, unit_price, line_total, created_at, updated_at) VALUES
     (1, 1, 1, 500, 500, datetime('now'), datetime('now')),
     (1, 2, 1, 300, 300, datetime('now'), datetime('now'));
+
+-- Demo accounts predate mandatory email verification.
+UPDATE users SET email_verified_at = created_at;

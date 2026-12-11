@@ -116,6 +116,12 @@ $app->map('render', function (string $template, array $data = []) use ($app, $tw
         $session->delete('user_id');
     }
     $data['permissions'] = $permissions->forRole($user !== null ? $user->role : 'guest');
+    if ($user !== null && $user->email_verified_at === null) {
+        foreach ($data['permissions'] as $permission => $allowed) {
+            $data['permissions'][$permission] = $allowed
+                && (strpos($permission, 'auth.') === 0 || strpos($permission, 'profile.') === 0);
+        }
+    }
     if ($authenticated) {
         $app->response()->header('Cache-Control', 'no-store');
     }
@@ -195,6 +201,9 @@ $container = $container->addRule(Permissions::class, ['shared' => true]);
 $container = $container->addRule(OrderCreator::class, ['shared' => true]);
 $container = $container->addRule(OrderWorkflow::class, ['shared' => true]);
 $container = $container->addRule(ArchiveManager::class, ['shared' => true]);
+$container = $container->addRule(\App\Utils\EmailRequestLimiter::class, ['shared' => true]);
+$container = $container->addRule(\App\Utils\EmailVerification::class, ['shared' => true]);
+$container = $container->addRule(\App\Utils\LocalEmail::class, ['shared' => true]);
 if ($db instanceof SimplePdo) {
     $container = $container->addRule(SimplePdo::class, ['shared' => true]);
 }

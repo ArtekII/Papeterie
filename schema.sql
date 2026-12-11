@@ -1,4 +1,4 @@
--- Copie du schema metier SQLite. Reference : migrations/20261208092844_create_papeterie_schema.sql.
+-- Schema metier SQLite incluant les migrations 20261208092844, 20261211000000 et 20261211000001.
 -- Import manuel sur une base de demonstration vide uniquement ; ne pas combiner avec runway migrate.
 -- SQLite migration: papeterie schema
 PRAGMA foreign_keys = ON;
@@ -11,7 +11,13 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL DEFAULT 'user',
     created_at TEXT,
     updated_at TEXT,
-    deleted_at TEXT
+    deleted_at TEXT,
+    password_reset_token TEXT,
+    password_reset_expires_at TEXT,
+    email_verified_at TEXT,
+    pending_email TEXT,
+    email_verification_token TEXT,
+    email_verification_expires_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS clients (
@@ -73,3 +79,12 @@ CREATE TABLE IF NOT EXISTS order_lines (
     FOREIGN KEY (order_id) REFERENCES orders(id),
     FOREIGN KEY (product_id) REFERENCES products(id)
 );
+
+CREATE UNIQUE INDEX idx_users_email_verification_token ON users(email_verification_token);
+
+CREATE TABLE password_reset_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email_hash TEXT NOT NULL,
+    requested_at INTEGER NOT NULL
+);
+CREATE INDEX idx_reset_requests_email_date ON password_reset_requests(email_hash, requested_at);

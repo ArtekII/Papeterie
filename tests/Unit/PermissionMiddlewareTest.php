@@ -35,6 +35,9 @@ class PermissionMiddlewareTest extends TestCase
         $this->db->exec($sql);
         $this->db->runQuery('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)',
             ['Alice', 'alice@example.com', 'unused', 'user']);
+        $migration = file_get_contents(__DIR__ . '/../../migrations/20261211000001_email_verification_and_request_limits.sql');
+        self::assertIsString($migration);
+        $this->db->exec($migration);
         $this->session = $this->createMock(Session::class);
         $this->session->method('get')->willReturnCallback(function (string $key) {
             return $key === 'user_id' ? $this->userId : null;
@@ -179,5 +182,31 @@ class PermissionMiddlewareTest extends TestCase
         self::assertFalse($this->guard()->before([]));
         self::assertFalse($this->guard()->requiring('typo')->before([]));
         self::assertSame(403, $this->response->status());
+    }
+
+    public function testUnverifiedAccountsCannotAccessAnyBusinessRouteEvenWithAnAdminRole(): void
+    {
+        $this->db->exec("UPDATE users SET role = 'admin', email_verified_at = NULL");
+        $app = $this->app;
+        $guard = $this->guard();
+        $container = $this->createMock(\Dice\Dice::class);
+        $container->method('create')->willReturn($guard);
+        $router = new Router();
+        require __DIR__ . '/../../app/config/routes.php';
+        $checked = 0;
+        foreach ($router->getRoutes() as $route) {
+            if (preg_match('~^/(clients|produits|commandes|archives)(/|$)~', $route->pattern) !== 1) continue;
+            $middleware = end($route->middleware);
+            self::assertInstanceOf(PermissionMiddleware::class, $middleware);
+            self::assertFalse($middleware->before([]), $route->pattern);
+            self::assertSame(303, $this->response->status());
+            self::assertSame('/shop/email/verification', $this->response->getHeader('Location'));
+            $checked++;
+        }
+        self::assertGreaterThan(20, $checked);
+        self::assertTrue($guard->requiring('profile.update')->before([]));
+        self::assertTrue($guard->requiring('auth.logout')->before([]));
+        $this->db->exec("UPDATE users SET email_verified_at = CURRENT_TIMESTAMP");
+        self::assertTrue($guard->requiring('orders.view')->before([]));
     }
 }
