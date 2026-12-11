@@ -25,6 +25,7 @@
             <label for="product-search">Rechercher un produit</label>
             <input
                 id="product-search"
+                data-list-search="product-search"
                 type="search"
                 name="q"
                 value="{{ q|default('') }}"
@@ -155,7 +156,7 @@
 </section>
 
 <script
-    src="{{ base_url }}js/products.js"
+    src="{{ base_url }}js/list-search.js"
     nonce="{{ csp_nonce }}"
     defer
 ></script>

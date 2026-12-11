@@ -29,6 +29,30 @@ class Client extends ActiveRecord
         parent::__construct($db, 'clients', ['timestamps' => true]);
     }
 
+    public const SORT_COLUMNS = [
+        'name' => 'LOWER(clients.name)',
+        'email' => 'LOWER(clients.email)',
+        'phone' => 'clients.phone',
+        'order_count' => 'order_count',
+    ];
+
+    private function filterActive(string $search): self
+    {
+        $this->isNull('deleted_at');
+
+        if ($search !== '') {
+            $pattern = '%' . $search . '%';
+
+            $this->startWrap()
+                ->like('name', $pattern)
+                ->like('email', $pattern)
+                ->like('phone', $pattern)
+                ->endWrap('OR');
+        }
+
+        return $this;
+    }
+
     /** A client that has not been deleted, or null. */
     public function activeById(int $id): ?self
     {
@@ -51,9 +75,9 @@ class Client extends ActiveRecord
         return $clients;
     }
 
-    public function countActive(): int
+    public function countActive(string $search): int
     {
-        return $this->isNull('deleted_at')->count();
+        return $this->filterActive($search)->count();
     }
 
     /**
@@ -61,16 +85,35 @@ class Client extends ActiveRecord
      *
      * @return list<self>
      */
-    public function activePage(int $limit, int $offset): array
-    {
-        /** @var list<self> $clients */
-        $clients = $this
-            ->select('clients.*, (SELECT COUNT(*) FROM orders o WHERE o.client_id = clients.id AND o.deleted_at IS NULL) AS order_count')
-            ->order('LOWER(clients.name), clients.id')
-            ->isNull('deleted_at')
+    /**
+ * One page of matching active clients, with their number of orders.
+ *
+ * @return list<self>
+ */
+public function activePage(
+    int $limit,
+    int $offset,
+    string $search = '',
+    string $sort = 'name',
+    string $direction = 'asc'
+): array {
+    $column = self::SORT_COLUMNS[$sort] ?? self::SORT_COLUMNS['name'];
+    $sqlDirection = $direction === 'desc' ? 'DESC' : 'ASC';
+
+    $order = $column . ' ' . $sqlDirection . ', clients.id ASC';
+
+    /** @var list<self> $clients */
+        $clients = $this->filterActive($search)
+            ->select(
+                'clients.*, (SELECT COUNT(*) FROM orders o '
+                . 'WHERE o.client_id = clients.id '
+                . 'AND o.deleted_at IS NULL) AS order_count'
+            )
+            ->order($order)
             ->limit($limit)
             ->offset($offset)
             ->findAll();
+
         return $clients;
     }
 

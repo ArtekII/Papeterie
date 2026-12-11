@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-    const input = document.getElementById('product-search');
+    const input = document.querySelector('[data-list-search]');
 
     if (!input || !input.form) return;
 
