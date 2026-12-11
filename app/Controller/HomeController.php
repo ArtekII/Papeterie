@@ -62,6 +62,7 @@ class HomeController
         }
         $canViewOrders = $this->permissions->allows($role, 'orders.view');
 
+        $ordersTotal = 0.0;
         if ($canViewOrders) {
             $orderModel = new Order($this->db);
             $orders = $orderModel->activeBetween($from, $to);
@@ -71,6 +72,10 @@ class HomeController
             foreach ($chartPoints as $point) {
                 $chartMaxRevenue = max($chartMaxRevenue, (float) $point['revenue']);
                 $chartMaxOrders = max($chartMaxOrders, (int) $point['orders_count']);
+            }
+            foreach ($orders as $order) {
+                $total = $order['total'] ?? 0;
+                $ordersTotal += is_numeric($total) ? (float) $total : 0.0;
             }
         }
 
@@ -85,6 +90,7 @@ class HomeController
             'period_label' => $periodLabel,
             'dashboard_orders' => $orders,
             'dashboard_orders_count' => count($orders),
+            'dashboard_orders_total' => $ordersTotal,
             'dashboard_revenue' => $revenue,
             'pending_orders' => $pendingOrders,
             'chart_points' => $chartPoints,

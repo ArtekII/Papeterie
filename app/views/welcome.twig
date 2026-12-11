@@ -143,8 +143,16 @@
                                 <td><a href="{{ base_url }}commandes/{{ order.id }}" aria-label="Voir la commande n° {{ order.id }}">Voir le détail</a></td>
                             </tr>
                         {% endfor %}</tbody>
+                        <tfoot>
+                            <tr>
+                                <th scope="row" colspan="6">Total liste ({{ dashboard_orders_count }} commande(s))</th>
+                                <td class="order-amount">{{ dashboard_orders_total|number_format(2, ',', ' ') }} Ar</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
                     </table>
                 </div>
+                <p class="order-hint">Totaux calculés sur les mêmes commandes que la liste ci-dessus (hors commandes supprimées).</p>
             {% endif %}
         </section>
     {% endif %}

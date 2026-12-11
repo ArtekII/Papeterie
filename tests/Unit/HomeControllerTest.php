@@ -73,6 +73,7 @@ class HomeControllerTest extends TestCase
                         && (int) $data['dashboard_orders'][0]['id'] === 2
                         && $data['dashboard_orders'][0]['client_name'] === 'Rasoa'
                         && (float) $data['dashboard_revenue'] === 200.0
+                        && (float) $data['dashboard_orders_total'] === 200.0
                         && $data['pending_orders'] === 2
                         && count($data['chart_points']) === 1
                         && $data['chart_points'][0]['day'] === $today
