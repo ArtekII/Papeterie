@@ -60,7 +60,7 @@ class ArchiveControllerTest extends TestCase
             return $session;
         });
         $this->controller = new ArchiveController($this->app, $session, new Config(['app' => ['base_url' => '/shop']]),
-            new ArchiveManager($this->db, new Permissions()));
+            new ArchiveManager($this->db, new Permissions(), new \App\Utils\AuditLogger($this->db)));
         $this->request();
     }
 

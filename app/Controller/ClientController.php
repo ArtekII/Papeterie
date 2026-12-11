@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Model\Client;
 use App\Utils\FormValidation;
 use App\Utils\Navigation;
+use App\Utils\ArchiveManager;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
@@ -27,15 +28,18 @@ class ClientController
 
     /** @var Session|null */
     private $session;
+    /** @var ArchiveManager */
+    private $archives;
 
     /**
      * @param Engine $app
      */
-    public function __construct(Engine $app, SimplePdo $db, ?Session $session = null)
+    public function __construct(Engine $app, SimplePdo $db, ArchiveManager $archives, ?Session $session = null)
     {
         $this->app = $app;
         $this->db = $db;
         $this->session = $session;
+        $this->archives = $archives;
     }
 
     public function index(): void
@@ -213,7 +217,13 @@ class ClientController
             return;
         }
 
-        $client->softDelete();
+        $actorId = $this->session !== null ? $this->session->get('user_id') : null;
+        try {
+            $this->archives->archive(is_int($actorId) ? $actorId : 0, 'clients', $id);
+        } catch (\DomainException $exception) {
+            $this->app->halt($exception->getCode(), $exception->getMessage());
+            return;
+        }
 
         $this->flash('Client supprimé.');
         $this->app->redirect($this->clientsUrl());

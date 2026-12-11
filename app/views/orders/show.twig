@@ -28,6 +28,18 @@
     <div class="order-summary"><span>Total de la commande</span><strong>{{ order.total|number_format(2, ',', ' ') }} Ar</strong></div>
     {% if order.status == 'draft' %}<p class="order-hint">Cette commande est un brouillon. Le stock n’a pas été diminué.</p>{% endif %}
 </section>
+<section class="order-panel">
+    <h2>Historique des statuts</h2>
+    <div class="table-scroll"><table class="order-table">
+        <thead><tr><th scope="col">Date</th><th scope="col">Ancien statut</th><th scope="col">Nouveau statut</th><th scope="col">Utilisateur</th></tr></thead>
+        <tbody>{% for entry in status_history|default([]) %}<tr>
+            <td>{{ entry.created_at|date('d/m/Y H:i:s') }}</td>
+            <td>{{ entry.old_status ? status_labels[entry.old_status] : 'Création' }}</td>
+            <td>{{ status_labels[entry.new_status] }}</td>
+            <td>{{ entry.user_name|default('Utilisateur supprimé') }} (n° {{ entry.user_id }})</td>
+        </tr>{% else %}<tr><td colspan="4">Aucun changement enregistré depuis l’activation de l’historique.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</section>
 {% if status_actions %}
 <section class="order-panel">
     <h2>Changer le statut</h2>

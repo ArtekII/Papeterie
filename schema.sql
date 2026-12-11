@@ -1,4 +1,4 @@
--- Schema metier SQLite incluant les migrations 20261208092844, 20261211000000 et 20261211000001.
+-- Schema metier SQLite incluant les migrations 20261208092844, 20261211000000, 20261211000001 et 20261211000002.
 -- Import manuel sur une base de demonstration vide uniquement ; ne pas combiner avec runway migrate.
 -- SQLite migration: papeterie schema
 PRAGMA foreign_keys = ON;
@@ -88,3 +88,28 @@ CREATE TABLE password_reset_requests (
     requested_at INTEGER NOT NULL
 );
 CREATE INDEX idx_reset_requests_email_date ON password_reset_requests(email_hash, requested_at);
+
+CREATE TABLE audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    action TEXT NOT NULL CHECK (action IN ('login_failed', 'soft_delete', 'permanent_delete', 'role_changed')),
+    user_id INTEGER,
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER,
+    old_value TEXT,
+    new_value TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX idx_audit_date ON audit_logs(created_at, id);
+CREATE INDEX idx_audit_action_date ON audit_logs(action, created_at);
+CREATE INDEX idx_audit_user_date ON audit_logs(user_id, created_at);
+
+CREATE TABLE order_status_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL,
+    old_status TEXT CHECK (old_status IS NULL OR old_status IN ('draft', 'validated', 'delivered', 'cancelled')),
+    new_status TEXT NOT NULL CHECK (new_status IN ('draft', 'validated', 'delivered', 'cancelled')),
+    user_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+);
+CREATE INDEX idx_order_history_date ON order_status_history(order_id, created_at, id);

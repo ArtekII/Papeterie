@@ -1,4 +1,4 @@
-{% set sections = {'clients': ['clients', 'Clients'], 'products': ['produits', 'Produits'], 'orders': ['commandes', 'Commandes'], 'archives': ['archives', 'Archives'], 'profile': ['compte', 'Mon profil']} %}
+{% set sections = {'clients': ['clients', 'Clients'], 'products': ['produits', 'Produits'], 'orders': ['commandes', 'Commandes'], 'archives': ['archives', 'Archives'], 'profile': ['compte', 'Mon profil'], 'journal': ['admin/journal', 'Journal des actions'], 'users': ['admin/utilisateurs', 'Rôles des utilisateurs']} %}
 {% if sections[active] is defined %}
     {% set section = sections[active] %}
     <nav class="breadcrumbs" aria-label="Fil d’Ariane">

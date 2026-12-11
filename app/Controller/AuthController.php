@@ -10,6 +10,7 @@ use App\Utils\FormValidation;
 use App\Utils\EmailRequestLimiter;
 use App\Utils\EmailVerification;
 use App\Utils\LocalEmail;
+use App\Utils\AuditLogger;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
@@ -31,9 +32,11 @@ class AuthController
     private $verification;
     /** @var LocalEmail */
     private $mail;
+    /** @var AuditLogger */
+    private $audit;
 
     /** @param Engine $app */
-    public function __construct(Engine $app, SimplePdo $db, Session $session, Config $config, EmailRequestLimiter $limiter, EmailVerification $verification, LocalEmail $mail)
+    public function __construct(Engine $app, SimplePdo $db, Session $session, Config $config, EmailRequestLimiter $limiter, EmailVerification $verification, LocalEmail $mail, AuditLogger $audit)
     {
         $this->app = $app;
         $this->db = $db;
@@ -42,6 +45,7 @@ class AuthController
         $this->limiter = $limiter;
         $this->verification = $verification;
         $this->mail = $mail;
+        $this->audit = $audit;
     }
 
     public function showRegister(): void
@@ -144,6 +148,7 @@ class AuthController
             $fieldErrors['password'] = 'Le mot de passe est obligatoire, limité à 72 octets et sans caractère nul.';
         }
         if ($fieldErrors !== []) {
+            $this->audit->loginFailed(null);
             $this->app->response()->status(422);
             $this->loginForm('Adresse e-mail ou mot de passe incorrect. Vérifiez vos informations et réessayez.', $email, $fieldErrors);
             return;
@@ -153,6 +158,7 @@ class AuthController
         $hash = $user !== null ? $user->password_hash : '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
         $valid = password_verify($password, $hash);
         if (!$valid || $user === null) {
+            $this->audit->loginFailed($user !== null ? (int) $user->id : null);
             $this->app->response()->status(422);
             $message = 'Adresse e-mail ou mot de passe incorrect. Vérifiez vos informations et réessayez.';
             $this->loginForm($message, $email, ['email' => $message, 'password' => $message]);

@@ -89,8 +89,12 @@ async function until(action, timeout = 12000) {
     });
     assert.ok(await evaluate(`document.body.textContent.includes('Commande enregistrée avec succès.')`));
     console.log('PASS two-line order, draft restoration and creation');
+    await evaluate(`document.querySelector('form:has([name=status][value=validated])').requestSubmit()`);
+    await until(async () => await evaluate(`document.body.textContent.includes('Statut mis à jour : Validée.')`));
+    assert.ok(await evaluate(`document.body.textContent.includes('Historique des statuts') && document.body.textContent.includes('Création')`));
+    console.log('PASS order transition and chronological status history');
 
-    const pagesToCheck = ['/clients', '/clients/1', '/clients/1/modifier', '/produits', '/produits/1', '/produits/1/modifier', '/commandes', '/commandes/1', '/commandes/nouvelle', '/compte', '/archives'];
+    const pagesToCheck = ['/clients', '/clients/1', '/clients/1/modifier', '/produits', '/produits/1', '/produits/1/modifier', '/commandes', '/commandes/1', '/commandes/nouvelle', '/compte', '/archives', '/admin/journal', '/admin/utilisateurs'];
     for (const width of [320, 375, 768, 1280]) {
         await call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
         for (const path of pagesToCheck) {
@@ -160,6 +164,23 @@ async function until(action, timeout = 12000) {
     await navigate('/compte');
     assert.equal(await evaluate(`document.querySelector('#profile-email').value`), 'changed@example.test');
     console.log('PASS registration, blocked business access, resend, single-use confirmation and pending email change');
+    await evaluate(`document.querySelector('form[action="/deconnexion"]').requestSubmit()`);
+    await ready('/connexion');
+    assert.equal(await evaluate(`(async()=>{const csrf=document.querySelector('[name=csrf_token]').value;return (await fetch('/connexion',{method:'POST',body:new URLSearchParams({email:'browser@example.test',password:'wrong-password-123',csrf_token:csrf})})).status})()`), 422);
+    await evaluate(`document.querySelector('[name=email]').value='browser@example.test';document.querySelector('[name=password]').value='browser-password-123';document.querySelector('form[action="/connexion"]').requestSubmit()`);
+    await ready('/compte');
+    await navigate('/admin/journal?action=login_failed&user_id=1');
+    assert.ok(await evaluate(`document.querySelector('tbody').textContent.includes('Connexion échouée')`));
+    await navigate('/admin/utilisateurs');
+    await evaluate(`const f=document.querySelector('form[action="/admin/utilisateurs/2/role"]');f.querySelector('[name=role]').value='manager';f.requestSubmit()`);
+    await ready('/admin/journal');
+    assert.ok(await evaluate(`document.querySelector('tbody').textContent.includes('Changement de rôle')`));
+    await evaluate(`document.querySelector('form[action="/deconnexion"]').requestSubmit()`);
+    await ready('/connexion');
+    await evaluate(`document.querySelector('[name=email]').value='changed@example.test';document.querySelector('[name=password]').value='verification-pass-123';document.querySelector('form[action="/connexion"]').requestSubmit()`);
+    await ready('/compte');
+    assert.equal(await evaluate(`(async()=> (await fetch('/admin/journal')).status)()`), 403);
+    console.log('PASS failed-login audit, admin journal, role-change audit and manager denied journal access');
     assert.equal(errors.length, 0, errors.join('\n'));
     console.log('PASS generic 500 page, no technical details and no JavaScript exceptions');
     console.log('Screenshots: app/cache/browser-check/orders-{375,1280}.png');

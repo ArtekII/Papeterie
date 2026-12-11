@@ -39,6 +39,7 @@ final class Permissions
         'permissions.manage' => ['admin'],
         'archives.view' => self::MANAGERS,
         'archives.purge' => ['admin'],
+        'audit.view' => ['admin'],
     ];
 
     public function allows(string $role, string $permission): bool

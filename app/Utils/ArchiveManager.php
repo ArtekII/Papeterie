@@ -8,6 +8,7 @@ use App\Model\Category;
 use App\Model\Client;
 use App\Model\Order;
 use App\Model\OrderLine;
+use App\Model\OrderStatusHistory;
 use App\Model\Product;
 use App\Model\User;
 use DomainException;
@@ -31,11 +32,14 @@ final class ArchiveManager
     private $db;
     /** @var Permissions */
     private $permissions;
+    /** @var AuditLogger */
+    private $audit;
 
-    public function __construct(SimplePdo $db, Permissions $permissions)
+    public function __construct(SimplePdo $db, Permissions $permissions, AuditLogger $audit)
     {
         $this->db = $db;
         $this->permissions = $permissions;
+        $this->audit = $audit;
     }
 
     /** @return array<string, string> */
@@ -110,12 +114,14 @@ final class ArchiveManager
                 if ($type === 'orders') {
                     // Explicit child deletion, in the same transaction; the schema has no cascade.
                     (new OrderLine($this->db))->eq('order_id', $id)->deleteAll();
+                    (new OrderStatusHistory($this->db))->eq('order_id', $id)->deleteAll();
                 }
                 $record->delete();
             } else {
                 $now = date('Y-m-d H:i:s');
                 $record->copyFrom(['deleted_at' => $now, 'updated_at' => $now])->save();
             }
+            $this->audit->deleted($actorId, $type, $id, $permanent);
             $this->db->commit();
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) {

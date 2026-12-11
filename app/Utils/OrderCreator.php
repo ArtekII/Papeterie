@@ -7,6 +7,7 @@ namespace App\Utils;
 use App\Model\Client;
 use App\Model\Order;
 use App\Model\OrderLine;
+use App\Model\OrderStatusHistory;
 use App\Model\Product;
 use App\Model\User;
 use flight\database\SimplePdo;
@@ -19,11 +20,14 @@ class OrderCreator
     private $db;
     /** @var Permissions */
     private $permissions;
+    /** @var AuditLogger */
+    private $audit;
 
-    public function __construct(SimplePdo $db, Permissions $permissions)
+    public function __construct(SimplePdo $db, Permissions $permissions, AuditLogger $audit)
     {
         $this->db = $db;
         $this->permissions = $permissions;
+        $this->audit = $audit;
     }
 
     /** @param list<array{product_id:string,quantity:string}> $rows */
@@ -152,7 +156,14 @@ class OrderCreator
                 unset($existing[$data['product_id']]);
             }
             foreach ($existing as $removed) {
+                $this->audit->deleted($userId, 'order_lines', (int) $removed->id, true);
                 $removed->delete();
+            }
+            if ($orderId === null) {
+                (new OrderStatusHistory($this->db))->copyFrom([
+                    'order_id' => (int) $order->id, 'old_status' => null, 'new_status' => 'draft',
+                    'user_id' => $userId, 'created_at' => date('Y-m-d H:i:s'),
+                ])->insert();
             }
             $this->db->commit();
             return (int) $order->id;

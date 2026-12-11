@@ -38,7 +38,7 @@ class OrderControllerTest extends TestCase
     protected function setUp(): void
     {
         $this->db = new SimplePdo('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $schema = file_get_contents(__DIR__ . '/../../migrations/20261208092844_create_papeterie_schema.sql');
+        $schema = file_get_contents(__DIR__ . '/../../schema.sql');
         self::assertIsString($schema);
         $this->db->exec($schema);
         $this->db->exec("INSERT INTO users (name, email, password_hash, role) VALUES
@@ -112,7 +112,7 @@ class OrderControllerTest extends TestCase
 
         return new OrderController(
             $this->app, $this->db, $session, new Config(['app' => ['base_url' => '/']]),
-            new OrderCreator($this->db, $permissions), $permissions, new OrderWorkflow($this->db, $permissions)
+            new OrderCreator($this->db, $permissions, new \App\Utils\AuditLogger($this->db)), $permissions, new OrderWorkflow($this->db, $permissions)
         );
     }
 
@@ -412,6 +412,7 @@ class OrderControllerTest extends TestCase
             'a product deleted after the order keeps its name on the line');
         self::assertSame('400', (string) $this->rendered['lines'][0]['unit_price'], 'the price stored in the line, not today\'s price');
         self::assertTrue($this->rendered['can_edit'], 'its author can edit a draft');
+        self::assertSame([], $this->rendered['status_history']);
     }
 
     public function testShowMarksAnArchivedClient(): void
@@ -420,6 +421,21 @@ class OrderControllerTest extends TestCase
 
         self::assertTrue($this->rendered['client_info']['archived']);
         self::assertSame('Ancien', $this->rendered['client_name']);
+    }
+
+    public function testShowRendersHistoryWithTheActorInChronologicalOrder(): void
+    {
+        $this->db->exec("INSERT INTO order_status_history (order_id, old_status, new_status, user_id, created_at) VALUES
+            (1, 'draft', 'validated', 2, '2026-12-11 10:00:00'),
+            (1, 'validated', 'delivered', 1, '2026-12-11 11:00:00')");
+        $this->controller(2)->show('1');
+        self::assertSame(['validated', 'delivered'], array_column($this->rendered['status_history'], 'new_status'));
+        self::assertSame(['Vendeur', 'Hery'], array_column($this->rendered['status_history'], 'user_name'));
+        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $html = $twig->render('orders/show.twig', $this->rendered + ['base_url' => '/', 'csp_nonce' => 'nonce', 'authenticated' => false, 'form_csrf' => 'csrf', 'permissions' => []]);
+        self::assertStringContainsString('Historique des statuts', $html);
+        self::assertStringContainsString('11/12/2026 10:00:00', $html);
+        self::assertStringContainsString('Vendeur (n° 2)', $html);
     }
 
     public function testMissingOrDeletedOrderGetsThe404Page(): void

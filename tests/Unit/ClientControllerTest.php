@@ -35,8 +35,9 @@ class ClientControllerTest extends TestCase
 
     protected function setUp(): void
     {
+        $this->sessionValues['user_id'] = 1;
         $this->db = new SimplePdo('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $schema = file_get_contents(__DIR__ . '/../../migrations/20261208092844_create_papeterie_schema.sql');
+        $schema = file_get_contents(__DIR__ . '/../../schema.sql');
         self::assertIsString($schema);
         $this->db->exec($schema);
         $this->db->exec("INSERT INTO users (name, email, password_hash, role) VALUES ('Hery', 'hery@example.com', 'x', 'manager')");
@@ -104,7 +105,7 @@ class ClientControllerTest extends TestCase
             return $session;
         });
 
-        return new ClientController($this->app, $this->db, $session);
+        return new ClientController($this->app, $this->db, new \App\Utils\ArchiveManager($this->db, new \App\Utils\Permissions(), new \App\Utils\AuditLogger($this->db)), $session);
     }
 
     /** @return array<string, mixed> */
