@@ -4,7 +4,7 @@
 {% block heading %}{{ permanent ? 'Suppression définitive' : 'Archivage' }}{% endblock %}
 {% block body %}
 {% set return_query = {'type': entity_type, 'etat': permanent ? 'archives' : 'actifs'} %}
-<a class="back-link" href="{{ base_url }}archives?{{ return_query|url_encode }}">← Retour à la liste</a>
+<a class="back-link" href="{{ return_url|default(base_url ~ 'archives?' ~ (return_query|url_encode)) }}">← Retour à la liste</a>
 <section class="card">
     <h2>{{ record.label }}</h2>
     <p class="hint">Référence : n° {{ record.id }}</p>
@@ -18,6 +18,7 @@
     {% if record.blocked_reason == '' %}
     <form method="post" action="{{ base_url }}archives/{{ entity_type }}/{{ record.id }}/{{ permanent ? 'supprimer' : 'archiver' }}">
         <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
+        <input type="hidden" name="return_to" value="{{ return_path|default('archives?' ~ (return_query|url_encode)) }}">
         {% if permanent %}
         <div class="field">
             <label for="confirmed"><input id="confirmed" type="checkbox" name="confirmed" value="1" required{% if confirmed %} checked{% endif %}{% if action_error %} aria-invalid="true" aria-describedby="action-error"{% endif %}> Je confirme la suppression définitive.</label>

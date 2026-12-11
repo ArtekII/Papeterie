@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Model\Category;
 use App\Model\Product;
 use App\Utils\FormValidation;
+use App\Utils\Navigation;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
@@ -389,6 +390,8 @@ class ProductController
     {
         $baseUrl = (string) $this->app->get('flight.base_url');
 
-        return rtrim($baseUrl, '/') . '/produits';
+        $path = Navigation::returnPath('produits', $this->app->request()->data->return_to ?? ($this->session !== null ? $this->session->get('navigation.produits') : null));
+        $this->app->response()->status(303);
+        return rtrim($baseUrl, '/') . '/' . $path;
     }
 }

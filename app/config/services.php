@@ -15,6 +15,8 @@
  */
 
 use App\Utils\Config;
+use App\Utils\Navigation;
+use App\Controller\ErrorController;
 use App\Utils\DatabaseFactory;
 use App\Utils\Permissions;
 use App\Utils\OrderCreator;
@@ -23,7 +25,6 @@ use App\Utils\ArchiveManager;
 use App\Model\User;
 use Dice\Dice;
 use flight\database\SimplePdo;
-use flight\debug\tracy\TracyExtensionLoader;
 use flight\Engine;
 use flight\Session;
 use Tracy\Debugger;
@@ -43,17 +44,12 @@ if (!is_dir($logDir)) {
     mkdir($logDir, 0775, true);
 }
 
-if ($config->isDebug()) {
-    Debugger::enable(Debugger::Development);
-} else {
-    Debugger::enable(Debugger::Production);
-}
+// Diagnostics go to the log, including on local user-facing pages.
+Debugger::$showBar = false;
+Debugger::enable(Debugger::Production);
 Debugger::$logDirectory = $logDir;
 Debugger::$strictMode = true;
 
-if (Debugger::$showBar === true && PHP_SAPI !== 'cli' && class_exists(TracyExtensionLoader::class)) {
-    new TracyExtensionLoader($app);
-}
 
 // ---------------------------------------------------------------------------
 // Database (SimplePdo) — optional if driver is empty
@@ -108,7 +104,7 @@ $session = new Session($sessionOptions);
 $permissions = new Permissions();
 
 // Map Flight render → Twig (single documented view path)
-$app->map('render', function (string $template, array $data = []) use ($app, $twig, $session, $db, $permissions) {
+$app->map('render', function (string $template, array $data = []) use ($app, $twig, $session, $db, $permissions, $config) {
     // Allow "welcome" or "welcome.twig"
     if (substr($template, -5) !== '.twig') {
         $template .= '.twig';
@@ -133,7 +129,33 @@ $app->map('render', function (string $template, array $data = []) use ($app, $tw
     $data['current_user'] = $user !== null ? ['name' => $user->name, 'role' => $user->role] : null;
     $data['logout_csrf'] = $token;
     $data['form_csrf'] = $token;
+    $sections = ['clients' => 'clients', 'products' => 'produits', 'orders' => 'commandes', 'archives' => 'archives'];
+    $section = $sections[explode('/', $template)[0]] ?? null;
+    if ($authenticated && $section !== null) {
+        $request = $app->request();
+        if ($template === array_search($section, $sections, true) . '/index.twig' && $request->method === 'GET') {
+            $path = Navigation::listPath($section, $request->query->getData());
+            $session->set('navigation.' . $section, $path);
+        } else {
+            $candidate = $request->data['return_to'] ?? $request->query['return_to'] ?? $session->get('navigation.' . $section);
+            $path = Navigation::returnPath($section, $candidate);
+        }
+        $data['return_path'] = $path;
+        $data['return_url'] = $config->baseUrl() . $path;
+    }
     $app->response()->write($twig->render($template, $data));
+});
+
+$app->map('error', function (\Throwable $exception) use ($app) {
+    Debugger::log($exception);
+    try {
+        (new ErrorController($app))->serverError();
+    } catch (\Throwable $renderFailure) {
+        Debugger::log($renderFailure);
+        $app->response()->clearBody()->status(500);
+        $app->response()->write('Erreur temporaire. Veuillez réessayer plus tard.');
+    }
+    $app->response()->send();
 });
 
 // Unknown URLs get the same "Page introuvable" page as missing records.

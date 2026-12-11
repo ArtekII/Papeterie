@@ -8,6 +8,7 @@
         if (!state) return;
         state.buttons.forEach(button => { button.disabled = false; });
         if (state.hidden) state.hidden.remove();
+        state.status.remove();
         if (state.busy === null) form.removeAttribute('aria-busy');
         else form.setAttribute('aria-busy', state.busy);
         pending.delete(form);
@@ -35,7 +36,12 @@
         const buttons = [...form.elements].filter(element =>
             (element.type === 'submit' || element.type === 'image') && !element.disabled
         );
-        pending.set(form, { buttons, hidden, busy: form.getAttribute('aria-busy') });
+        const status = document.createElement('p');
+        status.className = 'form-status';
+        status.setAttribute('role', 'status');
+        status.textContent = 'Envoi en cours…';
+        form.appendChild(status);
+        pending.set(form, { buttons, hidden, status, busy: form.getAttribute('aria-busy') });
         form.setAttribute('aria-busy', 'true');
         buttons.forEach(button => { button.disabled = true; });
 

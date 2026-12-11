@@ -1,4 +1,6 @@
 vendor/
+app/cache/
+app/log/
 *.sqlite
 tests/*
 !tests/Unit/
@@ -9,6 +11,10 @@ tests/Unit/*
 !tests/Unit/ArchiveManagerTest.php
 !tests/Unit/ArchiveControllerTest.php
 !tests/Unit/DatabaseFactoryTest.php
+!tests/Unit/NavigationTest.php
+!tests/Unit/ErrorControllerTest.php
+!tests/Unit/SqlDistributionTest.php
 !tests/Support/
 !tests/JavaScript/
+!tests/Browser/
 Flightphp-Avancement-*.md

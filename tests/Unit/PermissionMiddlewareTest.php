@@ -144,6 +144,36 @@ class PermissionMiddlewareTest extends TestCase
         }
     }
 
+    public function testProfileWritesRequirePostAuthenticationCsrfAndProfilePermissions(): void
+    {
+        $app = $this->app;
+        $guard = $this->guard();
+        $container = $this->createMock(\Dice\Dice::class);
+        $container->method('create')->with(PermissionMiddleware::class)->willReturn($guard);
+        $router = new Router();
+        require __DIR__ . '/../../app/config/routes.php';
+        $checked = 0;
+        foreach ($router->getRoutes() as $route) {
+            if (!in_array($route->callback[1], ['updateProfile', 'changePassword'], true)) continue;
+            $checked++;
+            self::assertContains('POST', $route->methods);
+            self::assertNotContains('GET', $route->methods);
+            self::assertNotContains('HEAD', $route->methods);
+            self::assertContains(\App\Middleware\AuthMiddleware::class, $route->middleware);
+            self::assertContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
+            $middleware = end($route->middleware);
+            self::assertInstanceOf(PermissionMiddleware::class, $middleware);
+            foreach (['user', 'manager', 'admin', 'unknown'] as $role) {
+                $this->db->runQuery('UPDATE users SET role = ?', [$role]);
+                self::assertSame($role !== 'unknown', $middleware->before([]));
+            }
+            $this->userId = null;
+            self::assertFalse($middleware->before([]));
+            $this->userId = 1;
+        }
+        self::assertSame(2, $checked);
+    }
+
     public function testMissingAndUnknownPermissionsAreDenied(): void
     {
         self::assertFalse($this->guard()->before([]));

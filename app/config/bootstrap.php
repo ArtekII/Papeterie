@@ -55,13 +55,15 @@ if (function_exists('mb_internal_encoding') === true) {
 }
 
 error_reporting(E_ALL);
+ini_set('display_errors', '0');
 
 // Flight core settings from merged Config
 $app->set('flight.base_url', $config->baseUrl());
 $app->set('flight.case_sensitive', false);
 $app->set('flight.log_errors', true);
 // Let Tracy handle errors when debug is on
-$app->set('flight.handle_errors', $config->isDebug() === false);
+$app->set('flight.handle_errors', true);
+$app->set('flight.debug', false);
 $app->set('flight.views.path', __DIR__ . $ds . '..' . $ds . 'views');
 $app->set('flight.views.extension', '.twig');
 $app->set('flight.content_length', false);

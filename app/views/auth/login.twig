@@ -4,6 +4,7 @@
 {% set field_errors = field_errors|default({}) %}
 <div class="card">
     <h1>Connexion</h1>
+    {% if notice|default('') %}<div class="alert success" role="status">{{ notice }}</div>{% endif %}
     <p class="lead">Entrez vos identifiants pour saisir des commandes.</p>
     {% if error %}<div class="alert error" role="alert"><p>{{ error }}</p></div>{% endif %}
     <form method="post" action="{{ base_url }}connexion">

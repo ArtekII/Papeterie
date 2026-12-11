@@ -150,20 +150,144 @@ class AuthController
         $this->session->clear();
         $this->session->regenerate(true);
         $this->session->set('user_id', (int) $user->id);
+        $this->session->set('profile_notice', 'Vous êtes connecté.');
         $this->redirect('compte', 303);
     }
 
     public function account(): void
+    {
+        $user = $this->accountUser();
+        if ($user !== null) {
+            $this->accountForm($user);
+        }
+    }
+
+    public function updateProfile(): void
+    {
+        $user = $this->accountUser();
+        if ($user === null) {
+            return;
+        }
+        $data = $this->app->request()->data;
+        $name = is_string($data['name']) ? trim($data['name']) : '';
+        $email = is_string($data['email']) ? strtolower(trim($data['email'])) : '';
+        if (!$this->validAuthToken($data['csrf_token'])) {
+            $this->app->response()->status(403);
+            $this->accountForm($user, ['form' => 'Le formulaire a expiré. Rechargez la page.'], [], $name, $email);
+            return;
+        }
+        $errors = [];
+        if (array_key_exists('role', $data->getData())) {
+            $errors['form'] = 'Le rôle ne peut pas être modifié depuis le profil.';
+        }
+        if ($name === '' || FormValidation::length($name) > 150) {
+            $errors['name'] = 'Le nom est obligatoire et doit contenir au maximum 150 caractères.';
+        }
+        if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $errors['email'] = 'Veuillez saisir une adresse email valide.';
+        } elseif ($this->emailUsedByAnother($email, (int) $user->id)) {
+            $errors['email'] = 'Cette adresse email est déjà utilisée.';
+        }
+        if ($errors === []) {
+            // Fixed fields only; the account id always comes from the session.
+            $user->copyFrom(['name' => $name, 'email' => $email]);
+            try {
+                $user->save();
+            } catch (PDOException $exception) {
+                if (!in_array((string) $exception->getCode(), ['23000', '23505'], true)
+                    || !$this->emailUsedByAnother($email, (int) $user->id)) {
+                    throw $exception;
+                }
+                $errors['email'] = 'Cette adresse email est déjà utilisée.';
+            }
+        }
+        if ($errors !== []) {
+            $this->app->response()->status(422);
+            $this->accountForm($user, $errors, [], $name, $email);
+            return;
+        }
+        $this->session->set('profile_notice', 'Votre profil a été mis à jour.');
+        $this->redirect('compte');
+    }
+
+    public function changePassword(): void
+    {
+        $user = $this->accountUser();
+        if ($user === null) {
+            return;
+        }
+        $data = $this->app->request()->data;
+        if (!$this->validAuthToken($data['csrf_token'])) {
+            $this->app->response()->status(403);
+            $this->accountForm($user, [], ['form' => 'Le formulaire a expiré. Rechargez la page.']);
+            return;
+        }
+        $current = is_string($data['current_password']) ? $data['current_password'] : '';
+        $password = is_string($data['password']) ? $data['password'] : '';
+        $confirmation = is_string($data['password_confirmation']) ? $data['password_confirmation'] : '';
+        $errors = [];
+        if (array_key_exists('role', $data->getData())) {
+            $errors['form'] = 'Le rôle ne peut pas être modifié depuis le profil.';
+        }
+        if ($current === '' || strlen($current) > 72 || strpos($current, "\0") !== false
+            || !password_verify($current, $user->password_hash)) {
+            $errors['current_password'] = 'Le mot de passe actuel est incorrect.';
+        }
+        if (FormValidation::length($password) < 12 || strlen($password) > 72 || strpos($password, "\0") !== false) {
+            $errors['password'] = 'Au moins 12 caractères et au maximum 72 octets, sans caractère nul.';
+        }
+        if ($confirmation === '' || $password !== $confirmation) {
+            $errors['password_confirmation'] = 'Les mots de passe ne correspondent pas.';
+        }
+        if ($errors !== []) {
+            $this->app->response()->status(422);
+            $this->accountForm($user, [], $errors);
+            return;
+        }
+        $user->copyFrom(['password_hash' => password_hash($password, PASSWORD_DEFAULT)])->save();
+        $this->session->regenerate(true);
+        $this->session->delete('auth_csrf');
+        $this->session->set('profile_notice', 'Votre mot de passe a été modifié.');
+        $this->redirect('compte');
+    }
+
+    private function accountUser(): ?User
     {
         $id = $this->session->get('user_id');
         $user = is_int($id) ? (new User($this->db))->activeById($id) : null;
         if ($user === null) {
             $this->session->delete('user_id');
             $this->redirect('connexion');
-            return;
         }
+        return $user;
+    }
+
+    private function emailUsedByAnother(string $email, int $id): bool
+    {
+        $other = new User($this->db);
+        $other->eq('email', $email)->find();
+        return $other->isHydrated() && (int) $other->id !== $id;
+    }
+
+    /**
+     * @param array<string, string> $profileErrors
+     * @param array<string, string> $passwordErrors
+     */
+    private function accountForm(User $user, array $profileErrors = [], array $passwordErrors = [], ?string $name = null, ?string $email = null): void
+    {
+        $token = $this->session->get('auth_csrf');
+        if (!is_string($token)) {
+            $token = bin2hex(random_bytes(32));
+            $this->session->set('auth_csrf', $token);
+        }
+        $notice = $this->session->get('profile_notice');
+        $this->session->delete('profile_notice');
         $this->app->response()->header('Cache-Control', 'no-store');
-        $this->app->render('auth/account', ['name' => $user->name, 'email' => $user->email]);
+        $this->app->render('auth/account', [
+            'name' => $name ?? $user->name, 'email' => $email ?? $user->email,
+            'csrf_token' => $token, 'notice' => is_string($notice) ? $notice : '',
+            'profile_errors' => $profileErrors, 'password_errors' => $passwordErrors,
+        ]);
     }
 
     public function logout(): void
@@ -175,6 +299,7 @@ class AuthController
         }
         $this->session->clear();
         $this->session->regenerate(true);
+        $this->session->set('auth_notice', 'Vous êtes déconnecté.');
         $this->redirect('connexion', 303);
     }
 
@@ -200,7 +325,10 @@ class AuthController
             $this->session->set('auth_csrf', $token);
         }
         $this->app->response()->header('Cache-Control', 'no-store');
-        $this->app->render('auth/login', ['error' => $error, 'email' => $email, 'csrf_token' => $token, 'field_errors' => $fieldErrors]);
+        $notice = $this->session->get('auth_notice');
+        $this->session->delete('auth_notice');
+        $this->app->render('auth/login', ['error' => $error, 'email' => $email, 'csrf_token' => $token, 'field_errors' => $fieldErrors,
+            'notice' => is_string($notice) ? $notice : '']);
     }
 
     /** @param array<string, string> $errors */

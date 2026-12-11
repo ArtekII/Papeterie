@@ -1,0 +1,10 @@
+{% extends 'layout.twig' %}
+{% block title %}Erreur temporaire — Papeterie{% endblock %}
+{% block heading %}Erreur temporaire{% endblock %}
+{% block body %}
+<section class="card empty-state">
+    <h2>Nous n’avons pas pu terminer cette action</h2>
+    <p>Réessayez dans quelques instants. Si le problème persiste, contactez l’administrateur.</p>
+    <a class="button primary" href="{{ base_url }}">Retour au tableau de bord</a>
+</section>
+{% endblock %}

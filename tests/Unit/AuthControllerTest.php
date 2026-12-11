@@ -356,6 +356,162 @@ class AuthControllerTest extends TestCase
         self::assertFalse(password_needs_rehash($row['password_hash'], PASSWORD_DEFAULT));
     }
 
+    /** @param array<string, mixed> $data */
+    private function submitAccount(string $action, array $data): void
+    {
+        $request = $this->getMockBuilder(Request::class)->disableOriginalConstructor()->getMock();
+        $request->data = new \flight\util\Collection($data + ['csrf_token' => 'login-token']);
+        $this->app->map('request', static function () use ($request): Request { return $request; });
+        $this->controller()->$action();
+    }
+
+    private function authenticateForProfile(): void
+    {
+        $this->seedUser();
+        $this->session->set('user_id', 1);
+    }
+
+    public function testProfileUpdatesOnlyTheSessionAccountAndAllowedFields(): void
+    {
+        $this->authenticateForProfile();
+        $this->db->runQuery('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)',
+            ['Other', 'other@example.com', 'unchanged', 'admin']);
+        $hash = $this->db->fetchField('SELECT password_hash FROM users WHERE id = 1');
+        $this->submitAccount('updateProfile', ['name' => ' Alice Updated ', 'email' => ' NEW@EXAMPLE.COM ',
+            'id' => 2, 'user_id' => 2, 'password_hash' => 'injected', 'deleted_at' => '2026-12-11']);
+        self::assertSame(303, $this->response->status());
+        self::assertSame('/shop/compte', $this->response->getHeader('Location'));
+        $row = $this->db->fetchRow('SELECT * FROM users WHERE id = 1');
+        self::assertNotNull($row);
+        self::assertSame('Alice Updated', $row['name']);
+        self::assertSame('new@example.com', $row['email']);
+        self::assertSame('user', $row['role']);
+        self::assertSame($hash, $row['password_hash']);
+        self::assertNull($row['deleted_at']);
+        self::assertSame('Other', $this->db->fetchField('SELECT name FROM users WHERE id = 2'));
+        $this->controller()->account();
+        self::assertNotSame('', $this->rendered['notice']);
+        self::assertNull($this->session->get('profile_notice'));
+    }
+
+    public function testProfileAllowsOwnEmailButRejectsAnotherArchivedAccountsEmail(): void
+    {
+        $this->authenticateForProfile();
+        $this->submitAccount('updateProfile', ['name' => 'Alice', 'email' => 'alice@example.com']);
+        self::assertSame(303, $this->response->status());
+        $this->db->runQuery('INSERT INTO users (name, email, password_hash, role, deleted_at) VALUES (?, ?, ?, ?, ?)',
+            ['Other', 'taken@example.com', 'unused', 'user', '2026-12-11']);
+        $this->submitAccount('updateProfile', ['name' => 'Kept input', 'email' => 'taken@example.com']);
+        self::assertSame(422, $this->response->status());
+        self::assertArrayHasKey('email', $this->rendered['profile_errors']);
+        self::assertSame('Kept input', $this->rendered['name']);
+        self::assertSame('taken@example.com', $this->rendered['email']);
+        self::assertSame('alice@example.com', $this->db->fetchField('SELECT email FROM users WHERE id = 1'));
+    }
+
+    public function testProfileValidatesMalformedAndOverlongFields(): void
+    {
+        $this->authenticateForProfile();
+        foreach ([['name' => [], 'email' => []], ['name' => str_repeat('😀', 76), 'email' => 'invalid']] as $data) {
+            $this->submitAccount('updateProfile', $data);
+            self::assertSame(422, $this->response->status());
+            self::assertSame(['name', 'email'], array_keys($this->rendered['profile_errors']));
+        }
+        self::assertSame('Alice', $this->db->fetchField('SELECT name FROM users'));
+    }
+
+    /** @dataProvider profileRoleAttempts */
+    public function testProfileAndPasswordRequestsRejectEverySubmittedRole(string $action, string $existingRole, mixed $role): void
+    {
+        $this->authenticateForProfile();
+        $this->db->runQuery('UPDATE users SET role = ?', [$existingRole]);
+        $hash = $this->db->fetchField('SELECT password_hash FROM users');
+        $this->submitAccount($action, ['role' => $role, 'name' => 'Changed', 'email' => 'changed@example.com',
+            'current_password' => 'long-password-123', 'password' => 'new-password-456', 'password_confirmation' => 'new-password-456']);
+        self::assertSame(422, $this->response->status());
+        self::assertArrayHasKey('form', $this->rendered[$action === 'updateProfile' ? 'profile_errors' : 'password_errors']);
+        self::assertSame($existingRole, $this->db->fetchField('SELECT role FROM users'));
+        self::assertSame('Alice', $this->db->fetchField('SELECT name FROM users'));
+        self::assertSame($hash, $this->db->fetchField('SELECT password_hash FROM users'));
+    }
+
+    /** @return array<string, array{string, string, mixed}> */
+    public static function profileRoleAttempts(): array
+    {
+        return [
+            'profile elevation' => ['updateProfile', 'user', 'admin'],
+            'profile null' => ['updateProfile', 'manager', null],
+            'profile array' => ['updateProfile', 'admin', ['user']],
+            'password elevation' => ['changePassword', 'user', 'admin'],
+            'password null' => ['changePassword', 'manager', null],
+            'password array' => ['changePassword', 'admin', ['user']],
+        ];
+    }
+
+    public function testAccountActionsRejectGuestsArchivedAccountsAndInvalidCsrf(): void
+    {
+        foreach (['updateProfile', 'changePassword'] as $action) {
+            $this->submitAccount($action, []);
+            self::assertSame('/shop/connexion', $this->response->getHeader('Location'));
+        }
+        $this->authenticateForProfile();
+        foreach (['updateProfile', 'changePassword'] as $action) {
+            $this->submitAccount($action, ['csrf_token' => [], 'name' => 'Changed', 'email' => 'new@example.com']);
+            self::assertSame(403, $this->response->status());
+        }
+        self::assertSame('Alice', $this->db->fetchField('SELECT name FROM users'));
+        $this->db->exec("UPDATE users SET deleted_at = '2026-12-11'");
+        foreach (['updateProfile', 'changePassword'] as $action) {
+            $this->session->set('user_id', 1);
+            $this->submitAccount($action, []);
+            self::assertSame('/shop/connexion', $this->response->getHeader('Location'));
+            self::assertNull($this->session->get('user_id'));
+        }
+    }
+
+    public function testPasswordChangeRequiresCurrentPasswordAndNeverRepopulatesSecrets(): void
+    {
+        $this->authenticateForProfile();
+        $hash = $this->db->fetchField('SELECT password_hash FROM users');
+        $this->submitAccount('changePassword', ['current_password' => 'incorrect', 'password' => 'short', 'password_confirmation' => 'different']);
+        self::assertSame(422, $this->response->status());
+        self::assertSame(['current_password', 'password', 'password_confirmation'], array_keys($this->rendered['password_errors']));
+        foreach (['current_password', 'password', 'password_confirmation', 'password_hash'] as $secret) {
+            self::assertArrayNotHasKey($secret, $this->rendered);
+        }
+        self::assertSame($hash, $this->db->fetchField('SELECT password_hash FROM users'));
+    }
+
+    /** @dataProvider registrationPasswords */
+    public function testPasswordChangeMatchesRegistrationRules(string $password, bool $valid): void
+    {
+        $this->authenticateForProfile();
+        $this->submitAccount('changePassword', ['current_password' => 'long-password-123',
+            'password' => $password, 'password_confirmation' => $password]);
+        self::assertSame($valid ? 303 : 422, $this->response->status());
+        $hash = (string) $this->db->fetchField('SELECT password_hash FROM users');
+        self::assertTrue(password_verify($valid ? $password : 'long-password-123', $hash));
+    }
+
+    public function testPasswordChangeRotatesSessionAndOnlyChangesThePassword(): void
+    {
+        $this->authenticateForProfile();
+        $this->session->expects($this->once())->method('regenerate')->with(true)->willReturnSelf();
+        $this->submitAccount('changePassword', ['current_password' => 'long-password-123', 'password' => 'new-password-456',
+            'password_confirmation' => 'new-password-456', 'name' => 'Injected', 'id' => 2]);
+        self::assertSame(303, $this->response->status());
+        self::assertSame(1, $this->session->get('user_id'));
+        self::assertNull($this->session->get('auth_csrf'));
+        $hash = (string) $this->db->fetchField('SELECT password_hash FROM users');
+        self::assertTrue(password_verify('new-password-456', $hash));
+        self::assertFalse(password_verify('long-password-123', $hash));
+        self::assertSame('Alice', $this->db->fetchField('SELECT name FROM users'));
+        self::assertSame('user', $this->db->fetchField('SELECT role FROM users'));
+        $this->controller()->account();
+        self::assertNotSame('login-token', $this->rendered['csrf_token']);
+        self::assertSame($this->session->get('auth_csrf'), $this->rendered['csrf_token']);
+    }
+
     public function testNavigationAndAccountTemplatesEscapeOutput(): void
     {
         $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);

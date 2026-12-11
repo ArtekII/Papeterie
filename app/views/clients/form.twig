@@ -14,6 +14,7 @@
     {% endif %}
     <form class="form" method="post" action="{{ editing ? base_url ~ 'clients/' ~ client.id : base_url ~ 'clients' }}" novalidate>
         <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
+        <input type="hidden" name="return_to" value="{{ return_path|default('clients') }}">
 
         <div class="field{{ errors.name is defined ? ' has-error' }}">
             <label for="name">Nom ou structure <span class="required" aria-hidden="true">*</span></label>
@@ -41,7 +42,7 @@
 
         <div class="form-actions">
             <button class="button primary" type="submit">Enregistrer le client</button>
-            <a class="button secondary" href="{{ base_url }}clients">Annuler</a>
+            <a class="button secondary" href="{{ return_url|default(base_url ~ 'clients') }}">Annuler</a>
         </div>
     </form>
 </section>

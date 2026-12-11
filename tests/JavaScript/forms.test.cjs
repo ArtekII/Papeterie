@@ -15,18 +15,21 @@ function environment() {
             this.method = method;
             this.elements = elements;
             this.attributes = new Map();
+            this.messages = [];
         }
         getAttribute(name) { return this.attributes.get(name) ?? null; }
         setAttribute(name, value) { this.attributes.set(name, value); }
         removeAttribute(name) { this.attributes.delete(name); }
         appendChild(element) {
-            this.elements.push(element);
-            element.remove = () => { this.elements.splice(this.elements.indexOf(element), 1); };
+            const target = element.tagName === 'P' ? this.messages : this.elements;
+            target.push(element);
+            element.remove = () => { target.splice(target.indexOf(element), 1); };
         }
     }
     const document = {
         addEventListener: (type, callback) => documentListeners.set(type, callback),
-        createElement: () => ({ type: '', name: '', value: '', disabled: false }),
+        createElement: tag => ({ tagName: tag.toUpperCase(), type: '', name: '', value: '', disabled: false,
+            setAttribute(name, value) { this[name] = value; } }),
     };
     const window = { addEventListener: (type, callback) => windowListeners.set(type, callback) };
     runInNewContext(readFileSync(join(__dirname, '../../public/js/forms.js'), 'utf8'), {
@@ -63,6 +66,8 @@ test('a POST blocks repeats, disables buttons and preserves successful controls'
     assert.equal(save.disabled, true);
     assert.equal(add.disabled, true);
     assert.equal(form.getAttribute('aria-busy'), 'true');
+    assert.equal(form.messages[0].textContent, 'Envoi en cours…');
+    assert.equal(form.messages[0].role, 'status');
     assert.deepEqual(form.elements.filter(element => !element.disabled).map(element => [element.name, element.value]), [
         ['csrf_token', 'token'], ['lines[0][quantity]', '2'], ['action', 'save'],
     ]);
@@ -75,6 +80,7 @@ test('a POST blocks repeats, disables buttons and preserves successful controls'
     assert.equal(alreadyDisabled.disabled, true);
     assert.equal(form.getAttribute('aria-busy'), null);
     assert.equal(form.elements.length, 5);
+    assert.equal(form.messages.length, 0);
     assert.equal(env.submit(form, save).defaultPrevented, false);
 });
 

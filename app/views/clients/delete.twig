@@ -11,6 +11,7 @@
     </div>
     <form method="post" action="{{ base_url }}clients/{{ client.id }}/supprimer">
         <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
+        <input type="hidden" name="return_to" value="{{ return_path|default('clients') }}">
         <div class="form-actions">
             <button class="button danger" type="submit">Supprimer le client</button>
             <a class="button secondary" href="{{ base_url }}clients/{{ client.id }}">Annuler</a>

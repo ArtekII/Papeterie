@@ -3,6 +3,9 @@
 {% block nav %}profile{% endblock %}
 {% block heading %}Mon profil{% endblock %}
 {% block body %}
+{% set profile_errors = profile_errors|default({}) %}
+{% set password_errors = password_errors|default({}) %}
+{% if notice|default('') %}<div class="alert success" role="status">{{ notice }}</div>{% endif %}
 <section class="card">
     <h2>Bonjour {{ name }}</h2>
     <dl class="details">
@@ -14,4 +17,47 @@
         {% if permissions['clients.view']|default(false) %}<a class="button secondary" href="{{ base_url }}clients">Voir les clients</a>{% endif %}
     </div>
 </section>
+<section class="card">
+    <h2>Modifier mes informations</h2>
+    {% if profile_errors.form is defined %}<div class="alert error" role="alert">{{ profile_errors.form }}</div>{% endif %}
+    <form method="post" action="{{ base_url }}compte" data-profile-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token|default(form_csrf|default('')) }}">
+        <div class="field{{ profile_errors.name is defined ? ' has-error' }}">
+            <label for="profile-name">Nom</label>
+            <input id="profile-name" name="name" autocomplete="name" maxlength="150" value="{{ name }}" required{% if profile_errors.name is defined %} aria-invalid="true" aria-describedby="profile-name-error"{% endif %}>
+            {% if profile_errors.name is defined %}<p class="field-error" id="profile-name-error">{{ profile_errors.name }}</p>{% endif %}
+        </div>
+        <div class="field{{ profile_errors.email is defined ? ' has-error' }}">
+            <label for="profile-email">Adresse e-mail</label>
+            <input id="profile-email" name="email" type="email" autocomplete="email" maxlength="254" value="{{ email }}" required{% if profile_errors.email is defined %} aria-invalid="true" aria-describedby="profile-email-error"{% endif %}>
+            {% if profile_errors.email is defined %}<p class="field-error" id="profile-email-error">{{ profile_errors.email }}</p>{% endif %}
+        </div>
+        <div class="form-actions"><button class="button primary" type="submit">Enregistrer mon profil</button></div>
+    </form>
+</section>
+<section class="card">
+    <h2>Changer mon mot de passe</h2>
+    {% if password_errors.form is defined %}<div class="alert error" role="alert">{{ password_errors.form }}</div>{% endif %}
+    <form method="post" action="{{ base_url }}compte/mot-de-passe" data-profile-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token|default(form_csrf|default('')) }}">
+        <div class="field{{ password_errors.current_password is defined ? ' has-error' }}">
+            <label for="current-password">Mot de passe actuel</label>
+            <input id="current-password" name="current_password" type="password" autocomplete="current-password" maxlength="72" required{% if password_errors.current_password is defined %} aria-invalid="true" aria-describedby="current-password-error"{% endif %}>
+            {% if password_errors.current_password is defined %}<p class="field-error" id="current-password-error">{{ password_errors.current_password }}</p>{% endif %}
+        </div>
+        <div class="field{{ password_errors.password is defined ? ' has-error' }}">
+            <label for="new-password">Nouveau mot de passe</label>
+            <input id="new-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" aria-describedby="new-password-help{{ password_errors.password is defined ? ' new-password-error' }}" required{% if password_errors.password is defined %} aria-invalid="true"{% endif %}>
+            {% if password_errors.password is defined %}<p class="field-error" id="new-password-error">{{ password_errors.password }}</p>{% endif %}
+            <p class="hint" id="new-password-help">Au moins 12 caractères, avec un maximum de 72 octets. Un caractère accentué peut occuper plusieurs octets.</p>
+        </div>
+        <div class="field{{ password_errors.password_confirmation is defined ? ' has-error' }}">
+            <label for="password-confirmation">Confirmer le nouveau mot de passe</label>
+            <input id="password-confirmation" name="password_confirmation" type="password" autocomplete="new-password" maxlength="72" required{% if password_errors.password_confirmation is defined %} aria-invalid="true" aria-describedby="password-confirmation-error"{% endif %}>
+            {% if password_errors.password_confirmation is defined %}<p class="field-error" id="password-confirmation-error">{{ password_errors.password_confirmation }}</p>{% endif %}
+        </div>
+        <div class="form-actions"><button class="button primary" type="submit">Changer mon mot de passe</button></div>
+    </form>
+</section>
+<script src="{{ base_url }}js/profile.js" nonce="{{ csp_nonce }}" defer></script>
 {% endblock %}
