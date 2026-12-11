@@ -45,8 +45,9 @@ class HomeController
     public function index(): void
     {
         $today = date('Y-m-d');
-        $todayOrders = [];
-        $todayRevenue = '0';
+        [$period, $from, $to, $periodLabel] = $this->resolvePeriod($today);
+        $orders = [];
+        $revenue = '0';
         $pendingOrders = 0;
         $role = 'guest';
         $userId = $this->session->get('user_id');
@@ -60,8 +61,8 @@ class HomeController
 
         if ($canViewOrders) {
             $orderModel = new Order($this->db);
-            $todayOrders = $orderModel->activeForDate($today);
-            $todayRevenue = $orderModel->revenueForDate($today);
+            $orders = $orderModel->activeBetween($from, $to);
+            $revenue = $orderModel->revenueBetween($from, $to);
             $pendingOrders = $orderModel->countPending();
         }
 
@@ -70,13 +71,80 @@ class HomeController
             'env' => $this->config->env(),
             'debug' => $this->config->isDebug(),
             'today' => $today,
-            'today_orders' => $todayOrders,
-            'today_orders_count' => count($todayOrders),
-            'today_revenue' => $todayRevenue,
+            'period' => $period,
+            'period_from' => $from,
+            'period_to' => $to,
+            'period_label' => $periodLabel,
+            'dashboard_orders' => $orders,
+            'dashboard_orders_count' => count($orders),
+            'dashboard_revenue' => $revenue,
             'pending_orders' => $pendingOrders,
             'can_view_orders' => $canViewOrders,
             'status_labels' => OrderWorkflow::LABELS,
         ]);
+    }
+
+    /**
+     * @return array{0:string,1:string,2:string,3:string}
+     */
+    private function resolvePeriod(string $today): array
+    {
+        $query = $this->app->request()->query;
+        $period = $this->queryValue($query, 'period', 'today');
+
+        $from = $today;
+        $to = $today;
+        $label = "Aujourd'hui";
+        $baseTs = strtotime($today);
+        $baseTs = $baseTs === false ? time() : $baseTs;
+
+        if ($period === '7d') {
+            $ts = strtotime($today . ' -6 days');
+            $from = date('Y-m-d', $ts === false ? $baseTs : $ts);
+            $label = '7 derniers jours';
+        } elseif ($period === '30d') {
+            $ts = strtotime($today . ' -29 days');
+            $from = date('Y-m-d', $ts === false ? $baseTs : $ts);
+            $label = '30 derniers jours';
+        } elseif ($period === 'month') {
+            $from = date('Y-m-01', $baseTs);
+            $label = 'Mois en cours';
+        } elseif ($period === 'custom') {
+            $rawFrom = $this->queryValue($query, 'from', $today);
+            $rawTo = $this->queryValue($query, 'to', $today);
+            if ($this->isValidDate($rawFrom) && $this->isValidDate($rawTo) && $rawFrom <= $rawTo) {
+                $from = $rawFrom;
+                $to = $rawTo;
+                $label = 'Période personnalisée';
+            } else {
+                $period = 'today';
+            }
+        } elseif ($period !== 'today') {
+            $period = 'today';
+        }
+
+        return [$period, $from, $to, $label];
+    }
+
+    /**
+     * @param mixed $query
+     */
+    private function queryValue($query, string $key, string $default): string
+    {
+        $value = $default;
+        if (is_array($query) && isset($query[$key]) && is_string($query[$key])) {
+            $value = $query[$key];
+        } elseif (is_object($query) && isset($query->$key) && is_string($query->$key)) {
+            $value = $query->$key;
+        }
+
+        return $value;
+    }
+
+    private function isValidDate(string $value): bool
+    {
+        $date = \DateTimeImmutable::createFromFormat('Y-m-d', $value);
+        return $date !== false && $date->format('Y-m-d') === $value;
     }
 
     public function hello(string $name): void

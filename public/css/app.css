@@ -140,6 +140,9 @@ code { background: var(--head); padding: 2px 6px; border-radius: 4px; font-size:
 .dashboard-metric-value { margin: 0; font-size: 34px; font-weight: 700; line-height: 1.1; color: var(--ink); }
 .dashboard-metric-value-money { font-size: 30px; }
 .dashboard-metric-currency { font-size: 18px; color: var(--ink-soft); font-weight: 600; }
+.dashboard-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 0 0 8px; }
+.dashboard-filters .field { margin-bottom: 0; min-width: 160px; }
+.dashboard-filters-actions { margin-bottom: 0; }
 
 /* ----- Detail lists ----- */
 .details { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; margin: 0 0 20px; }

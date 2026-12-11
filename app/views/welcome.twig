@@ -32,40 +32,64 @@
         <section class="order-panel">
             <div class="section-heading">
                 <div>
-                    <h2>Commandes du jour</h2>
-                    <p class="order-hint">{{ today|date('d/m/Y') }}</p>
+                    <h2>Indicateurs</h2>
+                    <p class="order-hint">{{ period_label }} · {{ period_from|date('d/m/Y') }} au {{ period_to|date('d/m/Y') }}</p>
                 </div>
                 <a class="button secondary" href="{{ base_url }}commandes">Toutes les commandes</a>
             </div>
+            <form class="dashboard-filters" method="get" action="{{ base_url }}">
+                <div class="field">
+                    <label for="period">Période</label>
+                    <select id="period" name="period">
+                        <option value="today"{% if period == 'today' %} selected{% endif %}>Aujourd'hui</option>
+                        <option value="7d"{% if period == '7d' %} selected{% endif %}>7 derniers jours</option>
+                        <option value="30d"{% if period == '30d' %} selected{% endif %}>30 derniers jours</option>
+                        <option value="month"{% if period == 'month' %} selected{% endif %}>Mois en cours</option>
+                        <option value="custom"{% if period == 'custom' %} selected{% endif %}>Personnalisée</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="from">Du</label>
+                    <input id="from" type="date" name="from" value="{{ period_from }}">
+                </div>
+                <div class="field">
+                    <label for="to">Au</label>
+                    <input id="to" type="date" name="to" value="{{ period_to }}">
+                </div>
+                <div class="dashboard-filters-actions">
+                    <button class="button secondary" type="submit">Appliquer</button>
+                </div>
+            </form>
             <div class="dashboard-metrics">
                 <div class="dashboard-metric">
-                    <p class="dashboard-metric-label">Commandes du jour</p>
-                    <p class="dashboard-metric-value">{{ today_orders_count }}</p>
+                    <p class="dashboard-metric-label">Commandes</p>
+                    <p class="dashboard-metric-value">{{ dashboard_orders_count }}</p>
+                    <p class="order-hint">Sur la période</p>
                 </div>
                 <div class="dashboard-metric">
-                    <p class="dashboard-metric-label">Chiffre d'affaires du jour</p>
-                    <p class="dashboard-metric-value dashboard-metric-value-money">{{ today_revenue|default('0')|number_format(2, ',', ' ') }} <span class="dashboard-metric-currency">Ar</span></p>
-                    <p class="order-hint">Validées et livrées</p>
+                    <p class="dashboard-metric-label">Chiffre d'affaires</p>
+                    <p class="dashboard-metric-value dashboard-metric-value-money">{{ dashboard_revenue|default('0')|number_format(2, ',', ' ') }} <span class="dashboard-metric-currency">Ar</span></p>
+                    <p class="order-hint">Validées et livrées, sur la période</p>
                 </div>
                 <div class="dashboard-metric">
                     <p class="dashboard-metric-label">Commandes en attente</p>
                     <p class="dashboard-metric-value">{{ pending_orders|default(0) }}</p>
-                    <p class="order-hint">Brouillons et validées</p>
+                    <p class="order-hint">Brouillons et validées (global)</p>
                 </div>
             </div>
-            {% if today_orders is empty %}
+            {% if dashboard_orders is empty %}
                 <div class="order-empty">
-                    <h3>Aucune commande aujourd'hui</h3>
-                    <p class="order-hint">Les commandes passées aujourd'hui apparaîtront ici.</p>
+                    <h3>Aucune commande sur cette période</h3>
+                    <p class="order-hint">Choisissez une autre période ou créez une commande.</p>
                 </div>
             {% else %}
                 <div class="table-scroll">
                     <table class="order-table order-list-table">
-                        <thead><tr><th scope="col">Commande</th><th scope="col">Heure</th><th scope="col">Client</th><th scope="col">Créée par</th><th scope="col">Statut</th><th scope="col">Lignes</th><th scope="col">Total</th><th scope="col">Action</th></tr></thead>
-                        <tbody>{% for order in today_orders %}
+                        <thead><tr><th scope="col">Commande</th><th scope="col">Date</th><th scope="col">Client</th><th scope="col">Créée par</th><th scope="col">Statut</th><th scope="col">Lignes</th><th scope="col">Total</th><th scope="col">Action</th></tr></thead>
+                        <tbody>{% for order in dashboard_orders %}
                             <tr>
                                 <td><a href="{{ base_url }}commandes/{{ order.id }}">N° {{ order.id }}</a></td>
-                                <td>{{ order.ordered_at|date('H:i') }}</td>
+                                <td>{{ order.ordered_at|date('d/m/Y H:i') }}</td>
                                 <td>{{ order.client_name ?? 'Client indisponible' }}</td>
                                 <td>{{ order.author_name ?? 'Utilisateur indisponible' }}</td>
                                 <td><span class="draft-badge">{{ status_labels[order.status]|default(order.status) }}</span></td>

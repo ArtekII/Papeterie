@@ -69,11 +69,11 @@ class Order extends ActiveRecord
     }
 
     /**
-     * Active orders placed on the given day, newest first.
+     * Active orders placed in the given date range, newest first.
      *
      * @return list<array<string, mixed>>
      */
-    public function activeForDate(string $date): array
+    public function activeBetween(string $from, string $to): array
     {
         /** @var list<array<string, mixed>> $orders */
         $orders = $this->db->fetchAll(
@@ -83,21 +83,21 @@ class Order extends ActiveRecord
             . 'FROM orders '
             . 'JOIN clients ON clients.id = orders.client_id '
             . 'JOIN users ON users.id = orders.user_id '
-            . 'WHERE orders.deleted_at IS NULL AND date(orders.ordered_at) = ? '
+            . 'WHERE orders.deleted_at IS NULL AND date(orders.ordered_at) BETWEEN ? AND ? '
             . 'ORDER BY orders.ordered_at DESC, orders.id DESC',
-            [$date]
+            [$from, $to]
         );
         return $orders;
     }
 
-    public function revenueForDate(string $date): string
+    public function revenueBetween(string $from, string $to): string
     {
         /** @var list<array<string, mixed>> $rows */
         $rows = $this->db->fetchAll(
             'SELECT COALESCE(SUM(total), 0) AS revenue '
             . 'FROM orders '
-            . 'WHERE deleted_at IS NULL AND date(ordered_at) = ? AND status IN (?, ?)',
-            [$date, 'validated', 'delivered']
+            . 'WHERE deleted_at IS NULL AND date(orders.ordered_at) BETWEEN ? AND ? AND status IN (?, ?)',
+            [$from, $to, 'validated', 'delivered']
         );
         $value = $rows[0]['revenue'] ?? '0';
         if (is_int($value) || is_float($value)) {
