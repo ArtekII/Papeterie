@@ -150,7 +150,14 @@
 **Requête SQL principale du tableau de bord (à coller) :**
 
 ```sql
-…
+SELECT date(ordered_at) AS day,
+       COUNT(*) AS orders_count,
+       COALESCE(SUM(CASE WHEN status IN ('validated', 'delivered') THEN total ELSE 0 END), 0) AS revenue
+FROM orders
+WHERE deleted_at IS NULL
+  AND date(ordered_at) BETWEEN :from AND :to
+GROUP BY date(ordered_at)
+ORDER BY day ASC;
 ```
 
 ---
