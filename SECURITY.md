@@ -83,6 +83,7 @@ When adding pages with third-party scripts, styles, or iframes, **update CSP del
 - Do not store passwords in plain text; use `password_hash` / `password_verify` (or a maintained auth library).
 - Login and logout use a random session-bound CSRF token, rotated on authentication changes. Login uses `password_verify` and generic credential errors.
 - Registration uses a random session-bound CSRF token, checked with `hash_equals` before validation or database writes and invalidated after successful registration. New state-changing forms must add equivalent CSRF protection; it is not applied globally.
+- Archive routes require an active authenticated account, CSRF for POSTs and `archives.view` (manager/admin). Each entity also checks its own delete/manage permission in `ArchiveManager`, reloading the actor inside the transaction. Users are admin-only; self-removal and removal of the last active admin are denied. Permanent deletion additionally requires `archives.purge` (admin only), an already archived record and explicit confirmation. References, including archived ones, block parent deletion. Only draft/cancelled orders may be purged, with their lines removed atomically; delivered orders are retained. SQLite runtime connections enable foreign keys. See [schema.md](schema.md#suppressions-et-données-liées) for the full rules.
 
 ---
 

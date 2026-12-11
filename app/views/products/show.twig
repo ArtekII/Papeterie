@@ -16,5 +16,8 @@
     {% if permissions['products.update']|default(false) %}
         <div class="actions"><a class="button primary" href="{{ base_url }}produits/{{ product.id }}/modifier">Modifier</a></div>
     {% endif %}
+    {% if permissions['products.delete']|default(false) %}
+        <p><a class="button secondary" href="{{ base_url }}archives/products/{{ product.id }}/archiver">Archiver le produit</a></p>
+    {% endif %}
 </section>
 {% endblock %}

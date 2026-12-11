@@ -18,6 +18,7 @@ use flight\database\SimplePdo;
  * Query parts declared here so static analysis follows the chained calls:
  * @method self select(string $fields)
  * @method self order(string $fields)
+ * @method self select(string $fields)
  */
 class Category extends ActiveRecord
 {

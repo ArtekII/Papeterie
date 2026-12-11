@@ -50,3 +50,21 @@ Disponibles après application du seed, si leurs mots de passe n’ont pas été
 
 La connexion est accessible sur `/connexion` et l’inscription sur `/inscription`.
 Ces comptes sont réservés au développement local.
+
+## Archivage et suppression
+
+Avec un compte gestionnaire ou administrateur, ouvrir **Archives** dans le menu
+(`/archives`). Choisir le type de données et afficher les éléments actifs pour
+les archiver, ou les éléments archivés pour consulter la corbeille. L’archivage
+conserve l’historique des commandes.
+
+La suppression définitive est réservée à l’administrateur, après confirmation.
+Elle est bloquée si d’autres données référencent l’élément. Les commandes
+livrées sont conservées ; seuls les brouillons et les commandes annulées peuvent
+être supprimés définitivement, avec leurs lignes.
+
+Les [règles sur les données liées](schema.md#suppressions-et-données-liées)
+précisent les cas autorisés et les blocages. Cette fonctionnalité utilise les
+colonnes existantes : aucune nouvelle migration n’est nécessaire.
+
+Vérification : `composer check` (PHPUnit et PHPStan).

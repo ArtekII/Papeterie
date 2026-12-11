@@ -25,6 +25,9 @@
                 {% if permissions['orders.view']|default(false) %}
                     <a href="{{ base_url }}commandes"{% if active == 'orders' %} class="active" aria-current="page"{% endif %}>Commandes</a>
                 {% endif %}
+                {% if permissions['archives.view']|default(false) %}
+                    <a href="{{ base_url }}archives"{% if active == 'archives' %} class="active" aria-current="page"{% endif %}>Archives</a>
+                {% endif %}
                 <a href="{{ base_url }}compte"{% if active == 'profile' %} class="active" aria-current="page"{% endif %}>Mon profil</a>
             </nav>
         </aside>

@@ -113,6 +113,37 @@ class PermissionMiddlewareTest extends TestCase
         self::assertTrue($this->guard()->requiring('auth.register')->before([]));
     }
 
+    public function testArchiveRoutesProtectEveryActionWithAuthenticationCsrfAndTheCorrectRole(): void
+    {
+        $app = $this->app;
+        $guard = $this->guard();
+        $container = $this->createMock(\Dice\Dice::class);
+        $container->method('create')->with(PermissionMiddleware::class)->willReturn($guard);
+        $router = new Router();
+        require __DIR__ . '/../../app/config/routes.php';
+        foreach (['user', 'manager', 'admin', 'unknown'] as $role) {
+            $this->db->runQuery('UPDATE users SET role = ?', [$role]);
+            $checked = 0;
+            foreach ($router->getRoutes() as $route) {
+                if (strpos($route->pattern, '/archives') !== 0) continue;
+                $checked++;
+                self::assertContains(\App\Middleware\AuthMiddleware::class, $route->middleware);
+                self::assertContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
+                $middleware = end($route->middleware);
+                self::assertInstanceOf(PermissionMiddleware::class, $middleware);
+                $purge = strpos($route->pattern, '/supprimer') !== false;
+                $allowed = $purge ? $role === 'admin' : in_array($role, ['manager', 'admin'], true);
+                self::assertSame($allowed, $middleware->before([]), $role . ' ' . $route->pattern);
+                if (in_array($route->callback[1], ['archive', 'purge'], true)) {
+                    self::assertContains('POST', $route->methods);
+                    self::assertNotContains('GET', $route->methods);
+                    self::assertNotContains('HEAD', $route->methods);
+                }
+            }
+            self::assertSame(5, $checked);
+        }
+    }
+
     public function testMissingAndUnknownPermissionsAreDenied(): void
     {
         self::assertFalse($this->guard()->before([]));

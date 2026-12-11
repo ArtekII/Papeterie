@@ -16,8 +16,8 @@ class PermissionsTest extends TestCase
         $user = ['auth.logout', 'auth.reset_password', 'clients.view', 'clients.create', 'clients.update',
             'products.view', 'orders.view', 'orders.create', 'orders.update_own', 'profile.update', 'profile.change_password'];
         $manager = array_merge($user, ['clients.delete', 'products.create', 'products.update', 'products.delete',
-            'categories.manage', 'orders.update_all', 'orders.delete', 'orders.cancel', 'dashboard.indicators', 'dashboard.charts']);
-        $admin = array_merge($manager, ['users.view', 'users.manage', 'roles.assign', 'permissions.manage']);
+            'categories.manage', 'orders.update_all', 'orders.delete', 'orders.cancel', 'dashboard.indicators', 'dashboard.charts', 'archives.view']);
+        $admin = array_merge($manager, ['users.view', 'users.manage', 'roles.assign', 'permissions.manage', 'archives.purge']);
         foreach (['guest' => $guest, 'user' => $user, 'manager' => $manager, 'admin' => $admin, 'unknown' => []] as $role => $allowed) {
             foreach ($permissions->forRole($role) as $permission => $value) {
                 self::assertSame(in_array($permission, $allowed, true), $value, $role . ': ' . $permission);

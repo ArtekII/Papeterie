@@ -44,4 +44,7 @@
 </section>
 {% endif %}
 <div class="order-actions">{% if can_edit %}<a class="button secondary" href="{{ base_url }}commandes/{{ order.id }}/modifier">Modifier les lignes</a>{% endif %}<a class="button primary" href="{{ base_url }}commandes/nouvelle">Créer une autre commande</a><a class="button secondary" href="{{ base_url }}compte">Mon compte</a></div>
+{% if permissions['orders.delete']|default(false) %}
+<p><a class="button secondary" href="{{ base_url }}archives/orders/{{ order.id }}/archiver">Archiver la commande</a></p>
+{% endif %}
 {% endblock %}

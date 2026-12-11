@@ -14,6 +14,8 @@ use flight\database\SimplePdo;
  * @property string $password_hash
  * @property string|null $deleted_at
  * @property string $role
+ * @method self select(string $fields)
+ * @method self order(string $fields)
  */
 class User extends ActiveRecord
 {
