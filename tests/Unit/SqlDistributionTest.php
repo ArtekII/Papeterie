@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use PDO;
+use PHPUnit\Framework\TestCase;
+
+class SqlDistributionTest extends TestCase
+{
+    private function query(PDO $db, string $sql): \PDOStatement
+    {
+        $statement = $db->query($sql);
+        self::assertInstanceOf(\PDOStatement::class, $statement);
+        return $statement;
+    }
+
+    private function database(string $schemaPath, string $seedPath): PDO
+    {
+        $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        foreach ([$schemaPath, $seedPath] as $path) {
+            $sql = file_get_contents(__DIR__ . '/../../' . $path);
+            self::assertIsString($sql);
+            $db->exec($sql);
+        }
+        return $db;
+    }
+
+    public function testDistributedSchemaAndSeedMatchTheBusinessMigrations(): void
+    {
+        $migration = $this->database('migrations/20261208092844_create_papeterie_schema.sql', 'migrations/20261208092845_seed_papeterie.sql');
+        $snapshot = $this->database('schema.sql', 'seed.sql');
+        $catalog = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name";
+        self::assertSame($this->query($migration, $catalog)->fetchAll(PDO::FETCH_ASSOC), $this->query($snapshot, $catalog)->fetchAll(PDO::FETCH_ASSOC));
+        foreach (['users', 'clients', 'categories', 'products', 'orders', 'order_lines'] as $table) {
+            $query = $this->query($snapshot, 'SELECT * FROM ' . $table . ' ORDER BY id');
+            $copy = $query->fetchAll(PDO::FETCH_ASSOC);
+            $original = $this->query($migration, 'SELECT * FROM ' . $table . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            // Runtime seed timestamps may cross a second boundary between databases.
+            $normalize = static function (array $rows): array {
+                return array_map(static function (array $row): array {
+                    unset($row['created_at'], $row['updated_at'], $row['ordered_at']);
+                    return $row;
+                }, $rows);
+            };
+            self::assertSame($normalize($original), $normalize($copy), $table);
+        }
+        self::assertSame(1, (int) $this->query($snapshot, 'PRAGMA foreign_keys')->fetchColumn());
+        self::assertSame([], $this->query($snapshot, 'PRAGMA foreign_key_check')->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    public function testDocumentedDemoAccountsAndTwoLineOrderAreUsable(): void
+    {
+        $db = $this->database('schema.sql', 'seed.sql');
+        $users = $this->query($db, 'SELECT email, password_hash, role FROM users ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        self::assertCount(2, $users);
+        self::assertSame(['admin@papeterie.test', 'user@papeterie.test'], array_column($users, 'email'));
+        self::assertSame(['admin', 'user'], array_column($users, 'role'));
+        foreach ($users as $user) {
+            self::assertTrue(password_verify('password', $user['password_hash']));
+        }
+        self::assertSame(2, (int) $this->query($db, 'SELECT COUNT(*) FROM products WHERE stock > 0 AND deleted_at IS NULL')->fetchColumn());
+        self::assertSame(2, (int) $this->query($db, 'SELECT COUNT(*) FROM order_lines WHERE order_id = 1')->fetchColumn());
+        self::assertSame('validated', $this->query($db, 'SELECT status FROM orders WHERE id = 1')->fetchColumn());
+        self::assertSame(800, (int) $this->query($db, 'SELECT total FROM orders WHERE id = 1')->fetchColumn());
+        self::assertSame(800, (int) $this->query($db, 'SELECT SUM(quantity * unit_price) FROM order_lines WHERE order_id = 1')->fetchColumn());
+    }
+}

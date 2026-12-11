@@ -13,6 +13,7 @@ tests/Unit/*
 !tests/Unit/DatabaseFactoryTest.php
 !tests/Unit/NavigationTest.php
 !tests/Unit/ErrorControllerTest.php
+!tests/Unit/SqlDistributionTest.php
 !tests/Support/
 !tests/JavaScript/
 !tests/Browser/
