@@ -84,6 +84,28 @@ class ViewsTest extends TestCase
         }
     }
 
+    public function testProfileFormsShowAccessibleErrorsAndKeepOnlyNonSecretInput(): void
+    {
+        $html = $this->twig->render('auth/account.twig', $this->context() + [
+            'name' => '<b>Alice</b>', 'email' => 'bad@example.com', 'csrf_token' => 'profile-token',
+            'profile_errors' => ['email' => 'Adresse déjà utilisée.'],
+            'password_errors' => ['current_password' => 'Mot de passe actuel incorrect.', 'password' => 'Trop court.'],
+        ]);
+        self::assertStringContainsString('action="/compte"', $html);
+        self::assertStringContainsString('action="/compte/mot-de-passe"', $html);
+        self::assertSame(2, substr_count($html, 'value="profile-token"'));
+        self::assertStringContainsString('value="&lt;b&gt;Alice&lt;/b&gt;"', $html);
+        self::assertStringContainsString('value="bad@example.com"', $html);
+        self::assertStringContainsString('aria-describedby="profile-email-error"', $html);
+        self::assertStringContainsString('aria-describedby="current-password-error"', $html);
+        self::assertSame(3, substr_count($html, 'aria-invalid="true"'));
+        self::assertStringNotContainsString('name="role"', $html);
+        self::assertStringContainsString('src="/js/profile.js" nonce="nonce" defer', $html);
+        preg_match_all('/<input[^>]+type="password"[^>]*>/', $html, $matches);
+        self::assertCount(3, $matches[0]);
+        foreach ($matches[0] as $input) self::assertStringNotContainsString('value=', $input);
+    }
+
     public function testClientFormShowsSummaryAndFieldErrors(): void
     {
         $html = $this->twig->render('clients/form.twig', $this->context() + [

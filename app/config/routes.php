@@ -29,6 +29,8 @@ $router->group('', function (Router $router) use ($guard) {
     $router->post('/connexion', [AuthController::class, 'login'])->addMiddleware($guard->requiring('auth.login'));
     $router->group('', function (Router $router) use ($guard) {
         $router->get('/compte', [AuthController::class, 'account']);
+        $router->post('/compte', [AuthController::class, 'updateProfile'])->addMiddleware($guard->requiring('profile.update'));
+        $router->post('/compte/mot-de-passe', [AuthController::class, 'changePassword'])->addMiddleware($guard->requiring('profile.change_password'));
         $router->get('/archives', [ArchiveController::class, 'index'])->addMiddleware($guard->requiring('archives.view'));
         $router->get('/archives/@type/@id:[0-9]+/archiver', [ArchiveController::class, 'confirmArchive'])->addMiddleware($guard->requiring('archives.view'));
         $router->post('/archives/@type/@id:[0-9]+/archiver', [ArchiveController::class, 'archive'])->addMiddleware($guard->requiring('archives.view'));
