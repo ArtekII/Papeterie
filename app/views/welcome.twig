@@ -2,6 +2,9 @@
 {% block title %}Accueil — Papeterie{% endblock %}
 {% block nav %}dashboard{% endblock %}
 {% block heading %}Tableau de bord{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ base_url }}css/orders.css">
+{% endblock %}
 {% block body %}
 {% if not authenticated|default(false) %}
     <div class="card">
@@ -24,5 +27,134 @@
             {% if permissions['products.view']|default(false) %}<a class="button secondary" href="{{ base_url }}produits">Voir les produits</a>{% endif %}
         </div>
     </section>
+
+    {% if can_view_orders|default(false) %}
+        <section class="order-panel">
+            <div class="section-heading">
+                <div>
+                    <h2>Indicateurs</h2>
+                    <p class="order-hint">{{ period_label }} · {{ period_from|date('d/m/Y') }} au {{ period_to|date('d/m/Y') }}</p>
+                </div>
+                <a class="button secondary" href="{{ base_url }}commandes">Toutes les commandes</a>
+            </div>
+            <form class="dashboard-filters" method="get" action="{{ base_url }}">
+                <div class="field">
+                    <label for="period">Période</label>
+                    <select id="period" name="period">
+                        <option value="today"{% if period == 'today' %} selected{% endif %}>Aujourd'hui</option>
+                        <option value="7d"{% if period == '7d' %} selected{% endif %}>7 derniers jours</option>
+                        <option value="30d"{% if period == '30d' %} selected{% endif %}>30 derniers jours</option>
+                        <option value="month"{% if period == 'month' %} selected{% endif %}>Mois en cours</option>
+                        <option value="custom"{% if period == 'custom' %} selected{% endif %}>Personnalisée</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="from">Du</label>
+                    <input id="from" type="date" name="from" value="{{ period_from }}">
+                </div>
+                <div class="field">
+                    <label for="to">Au</label>
+                    <input id="to" type="date" name="to" value="{{ period_to }}">
+                </div>
+                <div class="dashboard-filters-actions">
+                    <button class="button secondary" type="submit">Appliquer</button>
+                </div>
+            </form>
+            <div class="dashboard-metrics">
+                <div class="dashboard-metric">
+                    <p class="dashboard-metric-label">Commandes</p>
+                    <p class="dashboard-metric-value">{{ dashboard_orders_count }}</p>
+                    <p class="order-hint">Sur la période</p>
+                </div>
+                <div class="dashboard-metric">
+                    <p class="dashboard-metric-label">Chiffre d'affaires</p>
+                    <p class="dashboard-metric-value dashboard-metric-value-money">{{ dashboard_revenue|default('0')|number_format(2, ',', ' ') }} <span class="dashboard-metric-currency">Ar</span></p>
+                    <p class="order-hint">Validées et livrées, sur la période</p>
+                </div>
+                <div class="dashboard-metric">
+                    <p class="dashboard-metric-label">Commandes en attente</p>
+                    <p class="dashboard-metric-value">{{ pending_orders|default(0) }}</p>
+                    <p class="order-hint">Brouillons et validées (global)</p>
+                </div>
+            </div>
+
+            <div class="dashboard-charts">
+                <div class="dashboard-chart">
+                    <div class="section-heading">
+                        <div>
+                            <h3>Évolution du chiffre d'affaires</h3>
+                            <p class="order-hint">Somme journalière (validées/livrées)</p>
+                        </div>
+                    </div>
+                    <div class="dashboard-bars" role="img" aria-label="Évolution du chiffre d'affaires par jour">
+                        {% for point in chart_points %}
+                            {% set height = chart_max_revenue > 0 ? ((point.revenue / chart_max_revenue) * 120) : 0 %}
+                            {% set bar_height = height > 0 ? max(3, height) : 2 %}
+                            <div class="dashboard-bar-col">
+                                <div class="dashboard-bar-value">{{ point.revenue|number_format(0, ',', ' ') }}</div>
+                                <div class="dashboard-bar-track">
+                                    <div class="dashboard-bar dashboard-bar-revenue{% if point.revenue <= 0 %} is-empty{% endif %}" style="height: {{ bar_height|round(0, 'ceil') }}px" title="{{ point.label }} : {{ point.revenue|number_format(2, ',', ' ') }} Ar"></div>
+                                </div>
+                                <div class="dashboard-bar-label">{{ point.label }}</div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="dashboard-chart">
+                    <div class="section-heading">
+                        <div>
+                            <h3>Évolution des commandes</h3>
+                            <p class="order-hint">Nombre de commandes par jour (non supprimées)</p>
+                        </div>
+                    </div>
+                    <div class="dashboard-bars" role="img" aria-label="Évolution du nombre de commandes par jour">
+                        {% for point in chart_points %}
+                            {% set height = chart_max_orders > 0 ? ((point.orders_count / chart_max_orders) * 120) : 0 %}
+                            {% set bar_height = height > 0 ? max(3, height) : 2 %}
+                            <div class="dashboard-bar-col">
+                                <div class="dashboard-bar-value">{{ point.orders_count }}</div>
+                                <div class="dashboard-bar-track">
+                                    <div class="dashboard-bar dashboard-bar-orders{% if point.orders_count == 0 %} is-empty{% endif %}" style="height: {{ bar_height|round(0, 'ceil') }}px" title="{{ point.label }} : {{ point.orders_count }} commande(s)"></div>
+                                </div>
+                                <div class="dashboard-bar-label">{{ point.label }}</div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% if dashboard_orders is empty %}
+                <div class="order-empty">
+                    <h3>Aucune commande sur cette période</h3>
+                    <p class="order-hint">Choisissez une autre période ou créez une commande.</p>
+                </div>
+            {% else %}
+                <div class="table-scroll">
+                    <table class="order-table order-list-table">
+                        <thead><tr><th scope="col">Commande</th><th scope="col">Date</th><th scope="col">Client</th><th scope="col">Créée par</th><th scope="col">Statut</th><th scope="col">Lignes</th><th scope="col">Total</th><th scope="col">Action</th></tr></thead>
+                        <tbody>{% for order in dashboard_orders %}
+                            <tr>
+                                <td><a href="{{ base_url }}commandes/{{ order.id }}">N° {{ order.id }}</a></td>
+                                <td>{{ order.ordered_at|date('d/m/Y H:i') }}</td>
+                                <td>{{ order.client_name ?? 'Client indisponible' }}</td>
+                                <td>{{ order.author_name ?? 'Utilisateur indisponible' }}</td>
+                                <td><span class="draft-badge">{{ status_labels[order.status]|default(order.status) }}</span></td>
+                                <td>{{ order.line_count }}</td>
+                                <td class="order-amount">{{ order.total|number_format(2, ',', ' ') }} Ar</td>
+                                <td><a href="{{ base_url }}commandes/{{ order.id }}" aria-label="Voir la commande n° {{ order.id }}">Voir le détail</a></td>
+                            </tr>
+                        {% endfor %}</tbody>
+                        <tfoot>
+                            <tr>
+                                <th scope="row" colspan="6">Total liste ({{ dashboard_orders_count }} commande(s))</th>
+                                <td class="order-amount">{{ dashboard_orders_total|number_format(2, ',', ' ') }} Ar</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <p class="order-hint">Totaux calculés sur les mêmes commandes que la liste ci-dessus (hors commandes supprimées).</p>
+            {% endif %}
+        </section>
+    {% endif %}
 {% endif %}
 {% endblock %}
