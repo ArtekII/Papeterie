@@ -12,11 +12,54 @@
         {% if can_create %}<a class="button primary" href="{{ base_url }}produits/nouveau">Ajouter un produit</a>{% endif %}
     </div>
 
+        <form method="get" action="{{ base_url }}produits" class="form">
+        <div class="field">
+            <label for="product-search">Rechercher un produit</label>
+            <input
+                id="product-search"
+                type="search"
+                name="q"
+                value="{{ q|default('') }}"
+                placeholder="Nom ou description"
+                maxlength="100"
+            >
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="button primary">
+                Rechercher
+            </button>
+            <a href="{{ base_url }}produits" class="button secondary">
+                Réinitialiser
+            </a>
+        </div>
+    </form>
+
     {% if products is empty %}
         <div class="empty-state">
-            <h2>Aucun produit pour le moment</h2>
-            <p>Les produits du catalogue apparaîtront ici.</p>
-            {% if can_create %}<div class="actions"><a class="button primary" href="{{ base_url }}produits/nouveau">Ajouter un produit</a></div>{% endif %}
+            {% if q != '' %}
+    <h2>Aucun produit ne correspond à votre recherche</h2>
+    <p>
+        Aucun résultat pour « {{ q }} ».
+        Essayez un autre mot ou réinitialisez la recherche.
+    </p>
+    <div class="actions">
+        <a class="button secondary" href="{{ base_url }}produits">
+            Réinitialiser la recherche
+        </a>
+    </div>
+{% else %}
+    <h2>Aucun produit pour le moment</h2>
+    <p>Les produits du catalogue apparaîtront ici.</p>
+
+    {% if can_create %}
+        <div class="actions">
+            <a class="button primary" href="{{ base_url }}produits/nouveau">
+                Ajouter un produit
+            </a>
+        </div>
+    {% endif %}
+{% endif %}
         </div>
     {% else %}
         <div class="table-scroll">
@@ -47,11 +90,17 @@
             <p class="hint">Produits {{ first|default(1) }} à {{ last|default(total) }} sur {{ total }} · page {{ page }} sur {{ totalPages }}</p>
             {% if totalPages > 1 %}
                 <div class="actions">
-                    {% if page > 1 %}<a class="button secondary" rel="prev" href="{{ base_url }}produits?page={{ page - 1 }}">Précédent</a>{% else %}<span class="button secondary" aria-disabled="true">Précédent</span>{% endif %}
-                    {% if page < totalPages %}<a class="button secondary" rel="next" href="{{ base_url }}produits?page={{ page + 1 }}">Suivant</a>{% else %}<span class="button secondary" aria-disabled="true">Suivant</span>{% endif %}
+                    {% if page > 1 %}<a class="button secondary" rel="prev" href="{{ base_url }}produits?page={{ page - 1 }}&amp;q={{ q|url_encode }}">Précédent</a>{% else %}<span class="button secondary" aria-disabled="true">Précédent</span>{% endif %}
+                    {% if page < totalPages %}<a class="button secondary" rel="next" href="{{ base_url }}produits?page={{ page + 1 }}&amp;q={{ q|url_encode }}">Suivant</a>{% else %}<span class="button secondary" aria-disabled="true">Suivant</span>{% endif %}
                 </div>
             {% endif %}
         </nav>
     {% endif %}
 </section>
+
+<script
+    src="{{ base_url }}js/products.js"
+    nonce="{{ csp_nonce }}"
+    defer
+></script>
 {% endblock %}

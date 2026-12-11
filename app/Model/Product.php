@@ -36,6 +36,22 @@ class Product extends ActiveRecord
         return $this->isHydrated() ? $this : null;
     }
 
+    private function filterActive(string $search): self
+    {
+        $this->isNull('deleted_at');
+
+        if ($search !== '') {
+            $pattern = '%' . $search . '%';
+
+            $this->startWrap()
+                ->like('name', $pattern)
+                ->like('description', $pattern)
+                ->endWrap('OR');
+        }
+
+        return $this;
+    }
+
     /** Same as activeById(), with the category name for display. */
     public function activeByIdWithCategory(int $id): ?self
     {
@@ -58,9 +74,9 @@ class Product extends ActiveRecord
         return $products;
     }
 
-    public function countActive(): int
+    public function countActive(string $search = ''): int
     {
-        return $this->isNull('deleted_at')->count();
+        return $this->filterActive($search)->count();
     }
 
     /**
@@ -68,15 +84,15 @@ class Product extends ActiveRecord
      *
      * @return list<self>
      */
-    public function activePage(int $limit, int $offset): array
-    {
+    public function activePage(int $limit, int $offset, string $search = ''): array {
         /** @var list<self> $products */
         $products = $this->withCategory()
+            ->filterActive($search)
             ->order('products.id DESC')
-            ->isNull('deleted_at')
             ->limit($limit)
             ->offset($offset)
             ->findAll();
+
         return $products;
     }
 

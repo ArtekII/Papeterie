@@ -39,20 +39,25 @@ class ProductController
 
     public function index(): void
     {
+        $rawSearch = $this->app->request()->query['q'] ?? '';
+        $search = is_string($rawSearch) ? trim($rawSearch) : '';
+        $search = mb_substr($search, 0, 100);
+
         $page = (int) ($this->app->request()->query['page'] ?? 1);
         if ($page < 1) {
             $page = 1;
         }
 
-        $total = $this->products()->countActive();
+        $total = $this->products()->countActive($search);
         $totalPages = max(1, (int) ceil($total / self::PER_PAGE));
         if ($page > $totalPages) {
             $page = $totalPages;
         }
         $offset = ($page - 1) * self::PER_PAGE;
-        $products = $this->products()->activePage(self::PER_PAGE, $offset);
+        $products = $this->products()->activePage(self::PER_PAGE, $offset, $search);
 
         $this->app->render('products/index', [
+            'q' => $search,
             'products' => $this->forView($products),
             'page' => $page,
             'totalPages' => $totalPages,
