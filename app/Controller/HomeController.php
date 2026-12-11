@@ -49,6 +49,9 @@ class HomeController
         $orders = [];
         $revenue = '0';
         $pendingOrders = 0;
+        $chartPoints = [];
+        $chartMaxRevenue = 0.0;
+        $chartMaxOrders = 0;
         $role = 'guest';
         $userId = $this->session->get('user_id');
         if (is_int($userId)) {
@@ -64,6 +67,11 @@ class HomeController
             $orders = $orderModel->activeBetween($from, $to);
             $revenue = $orderModel->revenueBetween($from, $to);
             $pendingOrders = $orderModel->countPending();
+            $chartPoints = $this->buildChartPoints($from, $to, $orderModel->dailyStatsBetween($from, $to));
+            foreach ($chartPoints as $point) {
+                $chartMaxRevenue = max($chartMaxRevenue, (float) $point['revenue']);
+                $chartMaxOrders = max($chartMaxOrders, (int) $point['orders_count']);
+            }
         }
 
         $this->app->render('welcome', [
@@ -79,6 +87,9 @@ class HomeController
             'dashboard_orders_count' => count($orders),
             'dashboard_revenue' => $revenue,
             'pending_orders' => $pendingOrders,
+            'chart_points' => $chartPoints,
+            'chart_max_revenue' => $chartMaxRevenue,
+            'chart_max_orders' => $chartMaxOrders,
             'can_view_orders' => $canViewOrders,
             'status_labels' => OrderWorkflow::LABELS,
         ]);
@@ -139,6 +150,34 @@ class HomeController
         }
 
         return $value;
+    }
+
+    /**
+     * @param list<array{day:string,revenue:string,orders_count:int}> $rows
+     * @return list<array{day:string,label:string,revenue:string,orders_count:int}>
+     */
+    private function buildChartPoints(string $from, string $to, array $rows): array
+    {
+        $indexed = [];
+        foreach ($rows as $row) {
+            $indexed[$row['day']] = $row;
+        }
+
+        $points = [];
+        $start = new \DateTimeImmutable($from);
+        $end = new \DateTimeImmutable($to);
+        for ($current = $start; $current <= $end; $current = $current->modify('+1 day')) {
+            $day = $current->format('Y-m-d');
+            $row = $indexed[$day] ?? null;
+            $points[] = [
+                'day' => $day,
+                'label' => $current->format('d/m'),
+                'revenue' => $row !== null ? $row['revenue'] : '0',
+                'orders_count' => $row !== null ? $row['orders_count'] : 0,
+            ];
+        }
+
+        return $points;
     }
 
     private function isValidDate(string $value): bool

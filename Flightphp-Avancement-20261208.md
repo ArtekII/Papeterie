@@ -145,7 +145,7 @@
 | Graphique d'évolution adapté à la donnée | [ ] | … | … |
 | Totaux identiques à ceux des listes | [ ] | … | … |
 
-**Type de graphique choisi et justification :** …
+**Type de graphique choisi et justification :**  Deux histogrammes à barres verticales (colonnes) par jour, sur la période sélectionnée : (1) chiffre d’affaires journalier (somme des commandes validées/livrées, non supprimées) ; (2) nombre de commandes journalier (non supprimées). Les barres conviennent à des séries temporelles discrètes agrégées par jour : comparaison directe d’un jour à l’autre et lecture des pics/creux. Les jours sans donnée sont conservés (valeur 0) pour montrer l’évolution réelle. Rendu HTML/CSS côté serveur (sans JS ni lib externe), compatible avec la CSP du projet
 
 **Requête SQL principale du tableau de bord (à coller) :**
 

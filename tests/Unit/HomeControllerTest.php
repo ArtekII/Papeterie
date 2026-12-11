@@ -24,7 +24,7 @@ class HomeControllerTest extends TestCase
             ->with(
                 'welcome',
                 $this->callback(static function (array $data): bool {
-                    return isset($data['message'], $data['env'], $data['debug'], $data['dashboard_orders'], $data['dashboard_orders_count'], $data['dashboard_revenue'], $data['pending_orders'])
+                    return isset($data['message'], $data['env'], $data['debug'], $data['dashboard_orders'], $data['dashboard_orders_count'], $data['dashboard_revenue'], $data['pending_orders'], $data['chart_points'])
                         && $data['env'] === 'testing'
                         && $data['debug'] === true
                         && $data['period'] === 'today'
@@ -32,6 +32,7 @@ class HomeControllerTest extends TestCase
                         && $data['dashboard_orders_count'] === 0
                         && $data['dashboard_revenue'] === '0'
                         && $data['pending_orders'] === 0
+                        && $data['chart_points'] === []
                         && $data['can_view_orders'] === false;
                 })
             );
@@ -72,7 +73,11 @@ class HomeControllerTest extends TestCase
                         && (int) $data['dashboard_orders'][0]['id'] === 2
                         && $data['dashboard_orders'][0]['client_name'] === 'Rasoa'
                         && (float) $data['dashboard_revenue'] === 200.0
-                        && $data['pending_orders'] === 2;
+                        && $data['pending_orders'] === 2
+                        && count($data['chart_points']) === 1
+                        && $data['chart_points'][0]['day'] === $today
+                        && (int) $data['chart_points'][0]['orders_count'] === 1
+                        && (float) $data['chart_points'][0]['revenue'] === 200.0;
                 })
             );
 
@@ -90,7 +95,7 @@ class HomeControllerTest extends TestCase
 
     public function testIndexUsesCustomPeriod(): void
     {
-        $app = $this->makeApp(['period' => 'custom', 'from' => '2020-01-01', 'to' => '2020-01-31']);
+        $app = $this->makeApp(['period' => 'custom', 'from' => '2020-01-01', 'to' => '2020-01-03']);
         $app->expects($this->once())
             ->method('render')
             ->with(
@@ -99,13 +104,21 @@ class HomeControllerTest extends TestCase
                     $ids = array_map(static function ($order): int {
                         return (int) $order['id'];
                     }, is_array($data['dashboard_orders']) ? $data['dashboard_orders'] : []);
+                    $points = is_array($data['chart_points']) ? $data['chart_points'] : [];
                     return $data['period'] === 'custom'
                         && $data['period_from'] === '2020-01-01'
-                        && $data['period_to'] === '2020-01-31'
+                        && $data['period_to'] === '2020-01-03'
                         && $data['dashboard_orders_count'] === 3
                         && $ids === [5, 4, 1]
                         && (float) $data['dashboard_revenue'] === 400.0
-                        && $data['pending_orders'] === 2;
+                        && $data['pending_orders'] === 2
+                        && count($points) === 3
+                        && $points[0]['day'] === '2020-01-01'
+                        && (int) $points[0]['orders_count'] === 3
+                        && (float) $points[0]['revenue'] === 400.0
+                        && $points[1]['day'] === '2020-01-02'
+                        && (int) $points[1]['orders_count'] === 0
+                        && (float) $points[1]['revenue'] === 0.0;
                 })
             );
 

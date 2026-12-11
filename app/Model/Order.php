@@ -110,6 +110,38 @@ class Order extends ActiveRecord
         return '0';
     }
 
+    /**
+     * @return list<array{day:string,revenue:string,orders_count:int}>
+     */
+    public function dailyStatsBetween(string $from, string $to): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->db->fetchAll(
+            'SELECT date(ordered_at) AS day, '
+            . "COALESCE(SUM(CASE WHEN status IN ('validated', 'delivered') THEN total ELSE 0 END), 0) AS revenue, "
+            . 'COUNT(*) AS orders_count '
+            . 'FROM orders '
+            . 'WHERE deleted_at IS NULL AND date(ordered_at) BETWEEN ? AND ? '
+            . 'GROUP BY date(ordered_at) '
+            . 'ORDER BY day ASC',
+            [$from, $to]
+        );
+
+        $stats = [];
+        foreach ($rows as $row) {
+            $day = $row['day'] ?? '';
+            $revenue = $row['revenue'] ?? '0';
+            $count = $row['orders_count'] ?? 0;
+            $stats[] = [
+                'day' => is_string($day) ? $day : '',
+                'revenue' => is_string($revenue) ? $revenue : (is_numeric($revenue) ? (string) $revenue : '0'),
+                'orders_count' => is_numeric($count) ? (int) $count : 0,
+            ];
+        }
+
+        return $stats;
+    }
+
     public function countPending(): int
     {
         /** @var list<array<string, mixed>> $rows */
