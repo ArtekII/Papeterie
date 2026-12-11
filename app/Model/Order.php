@@ -26,9 +26,13 @@ use flight\database\SimplePdo;
  */
 class Order extends ActiveRecord
 {
+    /** @var SimplePdo */
+    private $db;
+
     public function __construct(SimplePdo $db)
     {
         parent::__construct($db, 'orders');
+        $this->db = $db;
     }
 
     public function activeById(int $id): ?self
@@ -62,5 +66,58 @@ class Order extends ActiveRecord
             ->offset($offset)
             ->findAll();
         return $orders;
+    }
+
+    /**
+     * Active orders placed on the given day, newest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function activeForDate(string $date): array
+    {
+        /** @var list<array<string, mixed>> $orders */
+        $orders = $this->db->fetchAll(
+            'SELECT orders.id, orders.ordered_at, orders.status, orders.total, '
+            . 'clients.name AS client_name, users.name AS author_name, '
+            . '(SELECT COUNT(*) FROM order_lines l WHERE l.order_id = orders.id) AS line_count '
+            . 'FROM orders '
+            . 'JOIN clients ON clients.id = orders.client_id '
+            . 'JOIN users ON users.id = orders.user_id '
+            . 'WHERE orders.deleted_at IS NULL AND date(orders.ordered_at) = ? '
+            . 'ORDER BY orders.ordered_at DESC, orders.id DESC',
+            [$date]
+        );
+        return $orders;
+    }
+
+    public function revenueForDate(string $date): string
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->db->fetchAll(
+            'SELECT COALESCE(SUM(total), 0) AS revenue '
+            . 'FROM orders '
+            . 'WHERE deleted_at IS NULL AND date(ordered_at) = ? AND status IN (?, ?)',
+            [$date, 'validated', 'delivered']
+        );
+        $value = $rows[0]['revenue'] ?? '0';
+        if (is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+        if (is_string($value)) {
+            return $value;
+        }
+
+        return '0';
+    }
+
+    public function countPending(): int
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->db->fetchAll(
+            'SELECT COUNT(*) AS total_count FROM orders WHERE deleted_at IS NULL AND status IN (?, ?)',
+            ['draft', 'validated']
+        );
+        $value = $rows[0]['total_count'] ?? 0;
+        return is_numeric($value) ? (int) $value : 0;
     }
 }

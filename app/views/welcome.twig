@@ -2,6 +2,9 @@
 {% block title %}Accueil — Papeterie{% endblock %}
 {% block nav %}dashboard{% endblock %}
 {% block heading %}Tableau de bord{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ base_url }}css/orders.css">
+{% endblock %}
 {% block body %}
 {% if not authenticated|default(false) %}
     <div class="card">
@@ -24,5 +27,57 @@
             {% if permissions['products.view']|default(false) %}<a class="button secondary" href="{{ base_url }}produits">Voir les produits</a>{% endif %}
         </div>
     </section>
+
+    {% if can_view_orders|default(false) %}
+        <section class="order-panel">
+            <div class="section-heading">
+                <div>
+                    <h2>Commandes du jour</h2>
+                    <p class="order-hint">{{ today|date('d/m/Y') }}</p>
+                </div>
+                <a class="button secondary" href="{{ base_url }}commandes">Toutes les commandes</a>
+            </div>
+            <div class="dashboard-metrics">
+                <div class="dashboard-metric">
+                    <p class="dashboard-metric-label">Commandes du jour</p>
+                    <p class="dashboard-metric-value">{{ today_orders_count }}</p>
+                </div>
+                <div class="dashboard-metric">
+                    <p class="dashboard-metric-label">Chiffre d'affaires du jour</p>
+                    <p class="dashboard-metric-value dashboard-metric-value-money">{{ today_revenue|default('0')|number_format(2, ',', ' ') }} <span class="dashboard-metric-currency">Ar</span></p>
+                    <p class="order-hint">Validées et livrées</p>
+                </div>
+                <div class="dashboard-metric">
+                    <p class="dashboard-metric-label">Commandes en attente</p>
+                    <p class="dashboard-metric-value">{{ pending_orders|default(0) }}</p>
+                    <p class="order-hint">Brouillons et validées</p>
+                </div>
+            </div>
+            {% if today_orders is empty %}
+                <div class="order-empty">
+                    <h3>Aucune commande aujourd'hui</h3>
+                    <p class="order-hint">Les commandes passées aujourd'hui apparaîtront ici.</p>
+                </div>
+            {% else %}
+                <div class="table-scroll">
+                    <table class="order-table order-list-table">
+                        <thead><tr><th scope="col">Commande</th><th scope="col">Heure</th><th scope="col">Client</th><th scope="col">Créée par</th><th scope="col">Statut</th><th scope="col">Lignes</th><th scope="col">Total</th><th scope="col">Action</th></tr></thead>
+                        <tbody>{% for order in today_orders %}
+                            <tr>
+                                <td><a href="{{ base_url }}commandes/{{ order.id }}">N° {{ order.id }}</a></td>
+                                <td>{{ order.ordered_at|date('H:i') }}</td>
+                                <td>{{ order.client_name ?? 'Client indisponible' }}</td>
+                                <td>{{ order.author_name ?? 'Utilisateur indisponible' }}</td>
+                                <td><span class="draft-badge">{{ status_labels[order.status]|default(order.status) }}</span></td>
+                                <td>{{ order.line_count }}</td>
+                                <td class="order-amount">{{ order.total|number_format(2, ',', ' ') }} Ar</td>
+                                <td><a href="{{ base_url }}commandes/{{ order.id }}" aria-label="Voir la commande n° {{ order.id }}">Voir le détail</a></td>
+                            </tr>
+                        {% endfor %}</tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
+    {% endif %}
 {% endif %}
 {% endblock %}

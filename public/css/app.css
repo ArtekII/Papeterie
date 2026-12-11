@@ -134,6 +134,13 @@ code { background: var(--head); padding: 2px 6px; border-radius: 4px; font-size:
 .pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .pagination .hint { margin: 0; }
 
+.dashboard-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 20px 0; }
+.dashboard-metric { background: var(--head); border: 1px solid var(--line-soft); border-radius: 6px; padding: 18px; }
+.dashboard-metric-label { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.dashboard-metric-value { margin: 0; font-size: 34px; font-weight: 700; line-height: 1.1; color: var(--ink); }
+.dashboard-metric-value-money { font-size: 30px; }
+.dashboard-metric-currency { font-size: 18px; color: var(--ink-soft); font-weight: 600; }
+
 /* ----- Detail lists ----- */
 .details { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; margin: 0 0 20px; }
 .details dt { font-size: 13px; color: var(--muted); }
