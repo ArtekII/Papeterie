@@ -16,6 +16,18 @@
             input.name = `lines[${index}][quantity]`;
             select.id = `product-${index}`;
             input.id = `quantity-${index}`;
+            const productError = row.querySelector('[data-product-error]');
+            const quantityError = row.querySelector('[data-quantity-error]');
+            if (productError) {
+                productError.id = `product-${index}-error`;
+                productError.textContent = productError.textContent.replace(/^Ligne \d+ : /, `Ligne ${index + 1} : `);
+                select.setAttribute('aria-describedby', productError.id);
+            }
+            if (quantityError) {
+                quantityError.id = `quantity-${index}-error`;
+                quantityError.textContent = quantityError.textContent.replace(/^Ligne \d+ : /, `Ligne ${index + 1} : `);
+                input.setAttribute('aria-describedby', quantityError.id);
+            }
             row.querySelectorAll('label')[0].htmlFor = select.id;
             row.querySelectorAll('label')[0].textContent = `Produit ligne ${index + 1}`;
             row.querySelectorAll('label')[1].htmlFor = input.id;
@@ -40,6 +52,10 @@
         event.preventDefault();
         if (body.children.length >= 100) return;
         const row = body.firstElementChild.cloneNode(true);
+        row.querySelectorAll('.field-error').forEach(error => error.remove());
+        row.querySelectorAll('.has-error').forEach(field => field.classList.remove('has-error'));
+        row.querySelectorAll('[aria-invalid]').forEach(field => field.removeAttribute('aria-invalid'));
+        row.querySelectorAll('[aria-describedby]').forEach(field => field.removeAttribute('aria-describedby'));
         row.querySelector('select').value = '';
         row.querySelector('input').value = '1';
         body.appendChild(row);

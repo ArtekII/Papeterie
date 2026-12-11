@@ -1,3 +1,11 @@
 vendor/
 *.sqlite
-tests
+tests/*
+tests/JavaScript
+!tests/Unit/
+tests/Unit/*
+!tests/Unit/FormValidationTest.php
+!tests/Unit/OrderControllerTest.php
+!tests/Unit/ViewsTest.php
+!tests/JavaScript/
+Flightphp-Avancement-*.md

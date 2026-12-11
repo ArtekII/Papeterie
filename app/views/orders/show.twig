@@ -3,7 +3,7 @@
 {% block page_heading %}Commande n° {{ order.id }}{% endblock %}
 {% block order_content %}
 <p class="order-intro"><a href="{{ base_url }}commandes">← Toutes les commandes</a></p>
-{% if status_error %}<div class="order-alert error" role="alert">{{ status_error }}</div>{% endif %}
+{% if status_error and status_actions is empty %}<div class="order-alert error" role="alert">{{ status_error }}</div>{% endif %}
 {% if status_changed %}<div class="order-alert success" role="status">Statut mis à jour : {{ status_labels[order.status] }}.</div>{% endif %}
 {% if updated %}<div class="order-alert success" role="status">Lignes mises à jour et total recalculé.</div>{% endif %}
 {% if created %}<div class="order-alert success" role="status">Commande enregistrée avec succès.</div>{% endif %}
@@ -30,12 +30,13 @@
 {% if status_actions %}
 <section class="order-panel">
     <h2>Changer le statut</h2>
+    {% if status_error %}<div id="status-error" class="order-alert error" role="alert">{{ status_error }}</div>{% endif %}
     <div class="order-actions">
     {% for target in status_actions %}
         <form method="post" action="{{ base_url }}commandes/{{ order.id }}/statut">
             <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
             <input type="hidden" name="status" value="{{ target }}">
-            <button class="button {{ target == 'cancelled' ? 'secondary' : 'primary' }}" type="submit">{{ target == 'validated' ? 'Valider la commande' : (target == 'delivered' ? 'Marquer comme livrée' : 'Annuler la commande') }}</button>
+            <button class="button {{ target == 'cancelled' ? 'secondary' : 'primary' }}" type="submit"{% if status_error %} aria-describedby="status-error"{% endif %}>{{ target == 'validated' ? 'Valider la commande' : (target == 'delivered' ? 'Marquer comme livrée' : 'Annuler la commande') }}</button>
         </form>
     {% endfor %}
     </div>

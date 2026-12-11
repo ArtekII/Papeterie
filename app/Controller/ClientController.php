@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Model\Client;
+use App\Utils\FormValidation;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
@@ -281,7 +282,7 @@ class ClientController
         $data = $this->app->request()->data;
 
         return [
-            'name' => trim((string) ($data->name ?? '')),
+            'name' => $this->inputString($data->name ?? null),
             'email' => $this->nullableString($data->email ?? null),
             'phone' => $this->nullableString($data->phone ?? null),
             'address' => $this->nullableString($data->address ?? null),
@@ -293,12 +294,18 @@ class ClientController
      */
     private function nullableString($value): ?string
     {
-        $trimmed = trim((string) ($value ?? ''));
+        $trimmed = $this->inputString($value);
         if ($trimmed === '') {
             return null;
         }
 
         return $trimmed;
+    }
+
+    /** @param mixed $value */
+    private function inputString($value): string
+    {
+        return is_string($value) || is_int($value) || is_float($value) ? trim((string) $value) : '';
     }
 
     /**
@@ -311,12 +318,12 @@ class ClientController
 
         if ($client['name'] === '') {
             $errors['name'] = 'Le nom est obligatoire.';
-        } elseif (mb_strlen($client['name']) > 150) {
+        } elseif (FormValidation::length($client['name']) > 150) {
             $errors['name'] = 'Le nom est trop long (150 caractères max.).';
         }
 
         if ($client['email'] !== null) {
-            if (mb_strlen($client['email']) > 150) {
+            if (FormValidation::length($client['email']) > 150) {
                 $errors['email'] = "L'email est trop long (150 caractères max.).";
             } elseif (filter_var($client['email'], FILTER_VALIDATE_EMAIL) === false) {
                 $errors['email'] = "L'email n'est pas valide.";
@@ -325,11 +332,11 @@ class ClientController
             }
         }
 
-        if ($client['phone'] !== null && mb_strlen($client['phone']) > 30) {
+        if ($client['phone'] !== null && FormValidation::length($client['phone']) > 30) {
             $errors['phone'] = 'Le téléphone est trop long (30 caractères max.).';
         }
 
-        if ($client['address'] !== null && mb_strlen($client['address']) > 255) {
+        if ($client['address'] !== null && FormValidation::length($client['address']) > 255) {
             $errors['address'] = "L'adresse est trop longue (255 caractères max.).";
         }
 
