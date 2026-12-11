@@ -5,195 +5,168 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Controller\HomeController;
-use App\Utils\Config;
+use App\Utils\Dashboard;
 use App\Utils\Permissions;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
-use PDO;
 use PHPUnit\Framework\TestCase;
 
 class HomeControllerTest extends TestCase
 {
-    public function testIndexRendersWelcomeViaEngine(): void
+    /** @var SimplePdo */
+    private $db;
+    /** @var array<string, mixed> */
+    private $data = [];
+
+    protected function setUp(): void
     {
-        $app = $this->makeApp([]);
-
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'welcome',
-                $this->callback(static function (array $data): bool {
-                    return isset($data['message'], $data['env'], $data['debug'], $data['dashboard_orders'], $data['dashboard_orders_count'], $data['dashboard_revenue'], $data['pending_orders'], $data['chart_points'])
-                        && $data['env'] === 'testing'
-                        && $data['debug'] === true
-                        && $data['period'] === 'today'
-                        && $data['dashboard_orders'] === []
-                        && $data['dashboard_orders_count'] === 0
-                        && $data['dashboard_revenue'] === '0'
-                        && $data['pending_orders'] === 0
-                        && $data['chart_points'] === []
-                        && $data['can_view_orders'] === false;
-                })
-            );
-
-        $config = new Config([
-            'app' => [
-                'env' => 'testing',
-                'debug' => true,
-            ],
-        ]);
-        $db = $this->createMock(SimplePdo::class);
-        $session = $this->getMockBuilder(Session::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['get'])
-            ->getMock();
-        $session->method('get')->with('user_id')->willReturn(null);
-
-        $controller = new HomeController($app, $config, $db, $session, new Permissions());
-        $controller->index();
-    }
-
-    public function testIndexLoadsTodayOrdersForUser(): void
-    {
-        $app = $this->makeApp([]);
-
-        $today = date('Y-m-d');
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'welcome',
-                $this->callback(static function (array $data) use ($today): bool {
-                    return $data['can_view_orders'] === true
-                        && $data['period'] === 'today'
-                        && $data['period_from'] === $today
-                        && $data['period_to'] === $today
-                        && $data['dashboard_orders_count'] === 1
-                        && is_array($data['dashboard_orders'])
-                        && (int) $data['dashboard_orders'][0]['id'] === 2
-                        && $data['dashboard_orders'][0]['client_name'] === 'Rasoa'
-                        && (float) $data['dashboard_revenue'] === 200.0
-                        && (float) $data['dashboard_orders_total'] === 200.0
-                        && $data['pending_orders'] === 2
-                        && count($data['chart_points']) === 1
-                        && $data['chart_points'][0]['day'] === $today
-                        && (int) $data['chart_points'][0]['orders_count'] === 1
-                        && (float) $data['chart_points'][0]['revenue'] === 200.0;
-                })
-            );
-
-        $config = new Config(['app' => ['env' => 'testing', 'debug' => false]]);
-        $db = $this->dashboardDb();
-        $session = $this->getMockBuilder(Session::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['get'])
-            ->getMock();
-        $session->method('get')->with('user_id')->willReturn(1);
-
-        $controller = new HomeController($app, $config, $db, $session, new Permissions());
-        $controller->index();
-    }
-
-    public function testIndexUsesCustomPeriod(): void
-    {
-        $app = $this->makeApp(['period' => 'custom', 'from' => '2020-01-01', 'to' => '2020-01-03']);
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'welcome',
-                $this->callback(static function (array $data): bool {
-                    $ids = array_map(static function ($order): int {
-                        return (int) $order['id'];
-                    }, is_array($data['dashboard_orders']) ? $data['dashboard_orders'] : []);
-                    $points = is_array($data['chart_points']) ? $data['chart_points'] : [];
-                    return $data['period'] === 'custom'
-                        && $data['period_from'] === '2020-01-01'
-                        && $data['period_to'] === '2020-01-03'
-                        && $data['dashboard_orders_count'] === 3
-                        && $ids === [5, 4, 1]
-                        && (float) $data['dashboard_revenue'] === 400.0
-                        && $data['pending_orders'] === 2
-                        && count($points) === 3
-                        && $points[0]['day'] === '2020-01-01'
-                        && (int) $points[0]['orders_count'] === 3
-                        && (float) $points[0]['revenue'] === 400.0
-                        && $points[1]['day'] === '2020-01-02'
-                        && (int) $points[1]['orders_count'] === 0
-                        && (float) $points[1]['revenue'] === 0.0;
-                })
-            );
-
-        $config = new Config(['app' => ['env' => 'testing', 'debug' => false]]);
-        $controller = new HomeController($app, $config, $this->dashboardDb(), $this->userSession(), new Permissions());
-        $controller->index();
-    }
-
-    public function testIndexFallsBackToTodayOnInvalidPeriod(): void
-    {
-        $app = $this->makeApp(['period' => 'custom', 'from' => 'bad', 'to' => '2026-01-31']);
-        $today = date('Y-m-d');
-        $app->expects($this->once())
-            ->method('render')
-            ->with(
-                'welcome',
-                $this->callback(static function (array $data) use ($today): bool {
-                    return $data['period'] === 'today'
-                        && $data['period_from'] === $today
-                        && $data['period_to'] === $today;
-                })
-            );
-
-        $config = new Config(['app' => ['env' => 'testing', 'debug' => false]]);
-        $controller = new HomeController($app, $config, $this->dashboardDb(), $this->userSession(), new Permissions());
-        $controller->index();
-    }
-
-    /**
-     * @param array<string, string> $query
-     * @return Engine&\PHPUnit\Framework\MockObject\MockObject
-     */
-    private function makeApp(array $query)
-    {
-        $app = $this->getMockBuilder(Engine::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['render', 'request'])
-            ->getMock();
-        $request = new class($query) {
-            /** @var object */
-            public $query;
-            /** @param array<string, string> $query */
-            public function __construct(array $query)
-            {
-                $this->query = (object) $query;
-            }
-        };
-        $app->method('request')->willReturn($request);
-        return $app;
-    }
-
-    private function dashboardDb(): SimplePdo
-    {
-        $db = new SimplePdo('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $schema = file_get_contents(__DIR__ . '/../../migrations/20261208092844_create_papeterie_schema.sql');
+        $this->db = new SimplePdo('sqlite::memory:');
+        $schema = file_get_contents(__DIR__ . '/../../schema.sql');
         self::assertIsString($schema);
-        $db->exec($schema);
-        $db->exec("INSERT INTO users (id, name, email, password_hash, role) VALUES (1, 'Hery', 'hery@example.com', 'x', 'user')");
-        $db->exec("INSERT INTO clients (id, name, email) VALUES (1, 'Rasoa', 'rasoa@example.com')");
-        $db->exec("INSERT INTO orders (id, client_id, user_id, status, total, ordered_at, deleted_at) VALUES (1, 1, 1, 'draft', 100, '2020-01-01 10:00:00', NULL)");
-        $db->exec("INSERT INTO orders (id, client_id, user_id, status, total, ordered_at, deleted_at) VALUES (2, 1, 1, 'validated', 200, '" . date('Y-m-d H:i:s') . "', NULL)");
-        $db->exec("INSERT INTO orders (id, client_id, user_id, status, total, ordered_at, deleted_at) VALUES (3, 1, 1, 'draft', 300, '" . date('Y-m-d H:i:s') . "', '" . date('Y-m-d H:i:s') . "')");
-        $db->exec("INSERT INTO orders (id, client_id, user_id, status, total, ordered_at, deleted_at) VALUES (4, 1, 1, 'delivered', 400, '2020-01-01 10:00:00', NULL)");
-        $db->exec("INSERT INTO orders (id, client_id, user_id, status, total, ordered_at, deleted_at) VALUES (5, 1, 1, 'cancelled', 500, '2020-01-01 10:00:00', NULL)");
-        return $db;
+        $this->db->exec($schema);
+        $this->db->exec("INSERT INTO users (id, name, email, password_hash, role, email_verified_at) VALUES
+            (1, 'Admin', 'admin@test.example', 'unused', 'admin', CURRENT_TIMESTAMP),
+            (2, 'Manager', 'manager@test.example', 'unused', 'manager', CURRENT_TIMESTAMP),
+            (3, 'Vendeur', 'seller@test.example', 'unused', 'user', CURRENT_TIMESTAMP),
+            (4, 'Non vérifié', 'pending@test.example', 'unused', 'admin', NULL),
+            (5, 'Inconnu', 'unknown@test.example', 'unused', 'unknown', CURRENT_TIMESTAMP)");
+        $this->db->exec("INSERT INTO clients (id, name, deleted_at) VALUES (1, 'Rasoa', NULL), (2, 'Client archivé', '2020-01-02')");
+        $today = date('Y-m-d');
+        $this->db->runQuery("INSERT INTO orders (id, client_id, user_id, status, total, ordered_at, deleted_at) VALUES
+            (1, 1, 3, 'draft', 100, '2020-01-01 10:00:00', NULL),
+            (2, 1, 3, 'validated', 200, ?, NULL),
+            (3, 1, 3, 'draft', 300, ?, '2026-12-11'),
+            (4, 2, 3, 'delivered', 400, '2020-01-01 10:00:00', NULL),
+            (5, 1, 3, 'cancelled', 500, '2020-01-01 10:00:00', NULL),
+            (6, 1, 3, 'delivered', 50, ?, NULL)", [$today . ' 00:00:00', $today . ' 12:00:00', $today . ' 23:59:59']);
     }
 
-    private function userSession(): Session
+    /** @param array<string, mixed> $query */
+    private function show(array $query = [], ?int $actorId = 1, ?Dashboard $dashboard = null): void
     {
-        $session = $this->getMockBuilder(Session::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['get'])
-            ->getMock();
-        $session->method('get')->with('user_id')->willReturn(1);
-        return $session;
+        $session = $this->createMock(Session::class);
+        $session->method('get')->willReturnCallback(static function (string $key) use ($actorId) { return $key === 'user_id' ? $actorId : null; });
+        $app = new Engine();
+        $app->map('request', static function () use ($query): object { return (object) ['query' => new \flight\util\Collection($query)]; });
+        $app->map('render', function (string $template, array $data): void { self::assertSame('welcome', $template); $this->data = $data; });
+        (new HomeController($app, $this->db, $session, new Permissions(), $dashboard ?? new Dashboard($this->db)))->index();
+    }
+
+    public function testVerifiedManagersAndAdminsGetConsistentIndicatorsAndCharts(): void
+    {
+        foreach ([1, 2] as $actorId) {
+            $this->show([], $actorId);
+            self::assertTrue($this->data['can_view_indicators']);
+            self::assertTrue($this->data['can_view_charts']);
+            self::assertSame(2, $this->data['dashboard_orders_count']);
+            self::assertSame([6, 2], array_column($this->data['dashboard_orders'], 'id'));
+            self::assertSame(250.0, (float) $this->data['dashboard_revenue']);
+            self::assertSame(2, $this->data['pending_orders']);
+            self::assertSame(2, $this->data['chart_points'][0]['orders_count']);
+            self::assertSame(250.0, (float) $this->data['chart_points'][0]['revenue']);
+        }
+    }
+
+    public function testSellerGetsRecentOrdersWithoutQueryingIndicatorsOrCharts(): void
+    {
+        $dashboard = $this->getMockBuilder(Dashboard::class)->setConstructorArgs([$this->db])->onlyMethods(['indicators', 'dailyStats'])->getMock();
+        $dashboard->expects($this->never())->method('indicators');
+        $dashboard->expects($this->never())->method('dailyStats');
+        $this->show([], 3, $dashboard);
+        self::assertTrue($this->data['can_view_orders']);
+        self::assertFalse($this->data['can_view_indicators']);
+        self::assertFalse($this->data['can_view_charts']);
+        self::assertCount(2, $this->data['dashboard_orders']);
+        self::assertSame('0', $this->data['dashboard_revenue']);
+        self::assertSame([], $this->data['chart_points']);
+    }
+
+    public function testGuestsUnverifiedUnknownAndArchivedAccountsCannotLoadBusinessData(): void
+    {
+        $this->db->exec("UPDATE users SET deleted_at = '2026-12-11' WHERE id = 2");
+        foreach ([null, 4, 5, 2, 999] as $actorId) {
+            $dashboard = $this->createMock(Dashboard::class);
+            foreach (['recentOrders', 'countOrders', 'indicators', 'dailyStats'] as $method) $dashboard->expects($this->never())->method($method);
+            $this->show([], $actorId, $dashboard);
+            self::assertFalse($this->data['can_view_orders']);
+            self::assertFalse($this->data['can_view_indicators']);
+            self::assertFalse($this->data['can_view_charts']);
+            self::assertSame([], $this->data['dashboard_orders']);
+            self::assertSame($actorId === 4, $this->data['verification_required']);
+        }
+    }
+
+    public function testCustomDatesIncludeWholeDaysAndFillEmptyDays(): void
+    {
+        $this->show(['period' => 'custom', 'from' => '2020-01-01', 'to' => '2020-01-03']);
+        self::assertSame('custom', $this->data['period']);
+        self::assertSame(3, $this->data['dashboard_orders_count']);
+        self::assertSame([5, 4, 1], array_column($this->data['dashboard_orders'], 'id'));
+        self::assertSame(400.0, (float) $this->data['dashboard_revenue']);
+        self::assertCount(3, $this->data['chart_points']);
+        self::assertSame(3, $this->data['chart_points'][0]['orders_count']);
+        self::assertSame(0, $this->data['chart_points'][1]['orders_count']);
+        self::assertSame('0', $this->data['chart_points'][1]['revenue']);
+        self::assertSame('commandes?date_from=2020-01-01&date_to=2020-01-03', $this->data['orders_path']);
+        $this->show(['period' => 'custom', 'date_from' => '2020-01-01', 'date_to' => '2020-01-03']);
+        self::assertSame(3, $this->data['dashboard_orders_count']);
+    }
+
+    public function testPresetPeriodsAndMalformedFiltersAreBounded(): void
+    {
+        foreach (['today' => 1, '7d' => 7, '30d' => 30] as $period => $days) {
+            $this->show(['period' => $period]);
+            self::assertCount($days, $this->data['chart_points']);
+        }
+        foreach ([
+            ['from' => 'bad', 'to' => '2026-01-31'],
+            ['from' => '2020-01-31', 'to' => '2020-01-01'],
+            ['from' => '0001-01-01', 'to' => '9999-12-31'],
+            ['from' => [], 'to' => []],
+            ['from' => '2020-02-30', 'to' => '2020-03-01'],
+        ] as $dates) {
+            $this->show(['period' => 'custom'] + $dates);
+            self::assertSame('today', $this->data['period']);
+            self::assertNotSame('', $this->data['period_error']);
+            self::assertCount(1, $this->data['chart_points']);
+        }
+        $this->show(['period' => []]);
+        self::assertSame('today', $this->data['period']);
+        $this->show(['period' => 'custom', 'from' => '2020-01-01', 'to' => '2020-12-31']);
+        self::assertCount(366, $this->data['chart_points']);
+    }
+
+    public function testRecentListIsLimitedButIndicatorsUseTheWholePeriod(): void
+    {
+        for ($i = 0; $i < 50; $i++) $this->db->runQuery("INSERT INTO orders (client_id, user_id, status, total, ordered_at) VALUES (1, 3, 'draft', 10, ?)", [date('Y-m-d') . ' 23:59:59']);
+        $this->show();
+        self::assertCount(10, $this->data['dashboard_orders']);
+        self::assertSame(52, $this->data['dashboard_orders_count']);
+        self::assertSame(250.0, (float) $this->data['dashboard_revenue']);
+        self::assertSame(52, $this->data['chart_points'][0]['orders_count']);
+        self::assertSame(56, (int) $this->data['dashboard_orders'][0]['id']);
+    }
+
+    public function testDashboardRendersChartsWithoutInlineStylesAndKeepsReturnFilters(): void
+    {
+        $this->show();
+        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $context = ['base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => true, 'current_user' => ['name' => '<Admin>', 'role' => 'admin'], 'permissions' => (new Permissions())->forRole('admin')];
+        $html = $twig->render('welcome.twig', $this->data + $context);
+        self::assertStringContainsString('&lt;Admin&gt;', $html);
+        self::assertStringContainsString('<svg', $html);
+        self::assertStringNotContainsString(' style=', $html);
+        self::assertStringContainsString('return_to=commandes%3Fdate_from', $html);
+        self::assertStringContainsString('role="listitem"', $html);
+        $this->show([], 3);
+        $html = $twig->render('welcome.twig', $this->data + $context);
+        self::assertStringNotContainsString('dashboard-metrics', $html);
+        self::assertStringNotContainsString('dashboard-charts', $html);
+        self::assertStringContainsString('Commandes récentes', $html);
+        $this->show([], 4);
+        $html = $twig->render('welcome.twig', $this->data + $context);
+        self::assertStringContainsString('Vérifier mon adresse', $html);
+        self::assertStringNotContainsString('order-list-table', $html);
     }
 }

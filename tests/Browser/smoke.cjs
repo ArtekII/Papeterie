@@ -51,6 +51,7 @@ async function until(action, timeout = 12000) {
     const ready = async path => until(async () => await evaluate(`document.readyState === 'complete' && location.pathname === ${JSON.stringify(path)}`));
     const navigate = async path => { await call('Page.navigate', { url: origin + path }); await ready(path.split('?')[0]); await delay(60); };
     await call('Page.enable'); await call('Runtime.enable');
+    await call('Page.addScriptToEvaluateOnNewDocument', { source: `window.__cspViolations=[];document.addEventListener('securitypolicyviolation',e=>window.__cspViolations.push(e.violatedDirective));` });
     await navigate('/connexion');
     await evaluate(`document.querySelector('[name=email]').value='browser@example.test';document.querySelector('[name=password]').value='browser-password-123';document.querySelector('form').requestSubmit()`);
     await ready('/compte');
@@ -94,7 +95,7 @@ async function until(action, timeout = 12000) {
     assert.ok(await evaluate(`document.body.textContent.includes('Historique des statuts') && document.body.textContent.includes('Création')`));
     console.log('PASS order transition and chronological status history');
 
-    const pagesToCheck = ['/clients', '/clients/1', '/clients/1/modifier', '/produits', '/produits/1', '/produits/1/modifier', '/commandes', '/commandes/1', '/commandes/nouvelle', '/compte', '/archives', '/admin/journal', '/admin/utilisateurs'];
+    const pagesToCheck = ['/', '/?period=30d', '/clients', '/clients/1', '/clients/1/modifier', '/produits', '/produits/1', '/produits/1/modifier', '/commandes', '/commandes/1', '/commandes/nouvelle', '/compte', '/archives', '/admin/journal', '/admin/utilisateurs'];
     for (const width of [320, 375, 768, 1280]) {
         await call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
         for (const path of pagesToCheck) {
@@ -102,8 +103,16 @@ async function until(action, timeout = 12000) {
             const sizes = await evaluate(`({inner:innerWidth, width:document.documentElement.scrollWidth})`);
             assert.ok(sizes.width <= width + 1 && sizes.inner <= width + 1, `${width}px ${path}: overflow ${JSON.stringify(sizes)} ` + JSON.stringify(await evaluate(`[...document.querySelectorAll('main *, .app-workspace')].filter(e=>e.getBoundingClientRect().right>${width}+1).slice(0,18).map(e=>({tag:e.tagName,cls:e.className,w:e.clientWidth,display:getComputedStyle(e).display,min:getComputedStyle(e).minWidth}))`)));
             assert.ok(await evaluate(`!!document.querySelector('[aria-label="Fil d’Ariane"]')`), path + ' breadcrumbs');
+            if (path.startsWith('/?') || path === '/') {
+                assert.ok(await evaluate(`!!document.querySelector('.dashboard-metrics') && !!document.querySelector('svg .dashboard-bar')`));
+                assert.ok(await evaluate(`[...document.querySelectorAll('svg .dashboard-bar')].every(bar=>bar.height.baseVal.value>=2 && bar.height.baseVal.value<=120 && getComputedStyle(bar).fill!=='none')`));
+                assert.deepEqual(await evaluate(`window.__cspViolations`), [], 'Dashboard CSP');
+            }
         }
         if (width === 375 || width === 1280) {
+            await navigate('/?period=7d');
+            const dashboardShot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+            writeFileSync(join(output, `dashboard-${width}.png`), Buffer.from(dashboardShot.data, 'base64'));
             await navigate('/commandes/nouvelle');
             const shot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
             writeFileSync(join(output, `orders-${width}.png`), Buffer.from(shot.data, 'base64'));
@@ -139,6 +148,9 @@ async function until(action, timeout = 12000) {
     await ready('/email/verification');
     await call('Page.navigate', { url: origin + '/clients' });
     await ready('/email/verification');
+    await navigate('/');
+    assert.ok(await evaluate(`document.body.textContent.includes('Vérifier mon adresse') && !document.querySelector('.order-list-table') && !document.querySelector('.dashboard-metrics')`));
+    await navigate('/email/verification');
     await evaluate(`document.querySelector('form[action="/email/renvoyer"]').requestSubmit()`);
     await ready('/email/verification');
     await until(async () => JSON.parse(readFileSync(join(temp, 'email-verification.json'), 'utf8')).lien !== message.lien);
@@ -164,6 +176,9 @@ async function until(action, timeout = 12000) {
     await navigate('/compte');
     assert.equal(await evaluate(`document.querySelector('#profile-email').value`), 'changed@example.test');
     console.log('PASS registration, blocked business access, resend, single-use confirmation and pending email change');
+    await navigate('/');
+    assert.ok(await evaluate(`!!document.querySelector('.order-list-table') && !document.querySelector('.dashboard-metrics') && !document.querySelector('.dashboard-charts')`));
+    console.log('PASS dashboard respects email verification, seller permissions and CSP');
     await evaluate(`document.querySelector('form[action="/deconnexion"]').requestSubmit()`);
     await ready('/connexion');
     assert.equal(await evaluate(`(async()=>{const csrf=document.querySelector('[name=csrf_token]').value;return (await fetch('/connexion',{method:'POST',body:new URLSearchParams({email:'browser@example.test',password:'wrong-password-123',csrf_token:csrf})})).status})()`), 422);
