@@ -13,7 +13,7 @@ final class ArchiveFixture
     public static function database(): SimplePdo
     {
         $db = new SimplePdo('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $schema = file_get_contents(__DIR__ . '/../../migrations/20261208092844_create_papeterie_schema.sql');
+        $schema = file_get_contents(__DIR__ . '/../../schema.sql');
         if ($schema === false) throw new RuntimeException('Test schema missing.');
         $db->exec($schema);
         $db->exec("INSERT INTO users (id, name, email, password_hash, role) VALUES
@@ -33,6 +33,7 @@ final class ArchiveFixture
             (4, 1, 3, 'cancelled', 100, '2026-12-04 12:00:00')");
         $db->exec("INSERT INTO order_lines (order_id, product_id, quantity, unit_price, line_total) VALUES
             (1, 1, 1, 100, 100), (2, 1, 1, 100, 100), (3, 1, 1, 100, 100), (4, 1, 1, 100, 100)");
+        $db->exec('UPDATE users SET email_verified_at = CURRENT_TIMESTAMP');
         return $db;
     }
 }

@@ -1,4 +1,4 @@
-Schéma des migrations SQLite actuelles, jusqu’à `20261211000001_email_verification_and_request_limits.sql`. Les validations de formulaire sont assurées par l’application ; elles ne sont pas des contraintes `CHECK` dans ces migrations.
+Schéma des migrations SQLite actuelles, jusqu’à `20261211000002_audit_and_order_history.sql`. Les validations de formulaire sont assurées par l’application ; elles ne sont pas des contraintes `CHECK` dans ces migrations.
 
 | Entité | Attribut | Type SQLite | Contraintes |
 |---|---|---|---|
@@ -60,6 +60,15 @@ Schéma des migrations SQLite actuelles, jusqu’à `20261211000001_email_verifi
 | `order_lines` | `created_at` | TEXT | NULL (géré par l'application) |
 | `order_lines` | `updated_at` | TEXT | NULL (géré par l'application) |
 
+## Journal et historique
+
+| Table | Champs essentiels | Contraintes / index |
+|---|---|---|
+| `audit_logs` (`AuditLog`) | `id`, `action`, `user_id`, `entity_type`, `entity_id`, `old_value`, `new_value`, `created_at` | PK ; action contrôlée ; index date, action/date et utilisateur/date. |
+| `order_status_history` | `id`, `order_id`, `old_status`, `new_status`, `user_id`, `created_at` | PK ; FK commande sans cascade ; statuts contrôlés ; index commande/date/id. |
+
+Les identifiants utilisateurs des traces n’ont pas de clé étrangère : leur suppression ne doit pas effacer les actions passées. Les noms sont lus à l’affichage ; aucun mot de passe, jeton, e-mail ou corps de requête n’est copié. L’ancien statut est NULL pour la création d’une nouvelle commande. Aucun historique antérieur à la migration n’est inventé.
+
 ## Suppressions et données liées
 
 La migration de vérification marque les comptes préexistants comme vérifiés pour conserver leurs accès. Les nouvelles inscriptions doivent confirmer leur adresse. Les demandes de lien sont limitées à trois par adresse sur quinze minutes glissantes, avec des quotas distincts pour la réinitialisation et la vérification. L’index `(email_hash, requested_at)` sert au comptage ; les entrées expirées sont supprimées lors des demandes suivantes.
@@ -74,6 +83,6 @@ La page `/archives` permet aux gestionnaires et administrateurs d’archiver les
 | Produit | Lignes et prix historiques conservés. | Bloquée si une ligne de commande le référence. |
 | Catégorie | Bloquée tant qu’elle contient un produit actif. | Bloquée si un produit, même archivé, la référence. |
 | Utilisateur | Compte désactivé ; auteur conservé dans les commandes. Son propre compte et le dernier administrateur actif sont protégés. | Bloquée si une commande le référence. |
-| Commande | Commandes validées à livrer ou annuler avant archivage ; lignes et stock conservés. | Limitée aux brouillons et commandes annulées. Ses lignes sont supprimées explicitement dans la même transaction. |
+| Commande | Commandes validées à livrer ou annuler avant archivage ; lignes et stock conservés. | Limitée aux brouillons et commandes annulées. Ses lignes et son historique sont supprimés explicitement dans la même transaction ; la trace de purge reste dans le journal. |
 
-Ces blocages préservent l’historique et évitent les références orphelines. Les commandes livrées restent conservées. Il n’y a aucune cascade SQL : `ArchiveManager` supprime les lignes d’une commande autorisée avant son parent, avec annulation complète en cas d’échec. Les connexions SQLite de l’application activent systématiquement les clés étrangères.
+Ces blocages préservent l’historique et évitent les références orphelines. Les commandes livrées restent conservées. Il n’y a aucune cascade SQL : `ArchiveManager` supprime les lignes et l’historique des statuts d’une commande autorisée avant son parent, avec annulation complète en cas d’échec. Les connexions SQLite de l’application activent systématiquement les clés étrangères.

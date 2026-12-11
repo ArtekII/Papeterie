@@ -184,6 +184,37 @@ class PermissionMiddlewareTest extends TestCase
         self::assertSame(403, $this->response->status());
     }
 
+    public function testEveryAdminRouteRejectsOtherRolesAndRoleWritesRequirePostAndCsrf(): void
+    {
+        $app = $this->app;
+        $guard = $this->guard();
+        $container = $this->createMock(\Dice\Dice::class);
+        $container->method('create')->willReturn($guard);
+        $router = new Router();
+        require __DIR__ . '/../../app/config/routes.php';
+        $checked = 0;
+        foreach ($router->getRoutes() as $route) {
+            if (strpos($route->pattern, '/admin/') !== 0) continue;
+            $checked++;
+            self::assertContains(\App\Middleware\AuthMiddleware::class, $route->middleware);
+            self::assertContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
+            $middleware = end($route->middleware);
+            self::assertInstanceOf(PermissionMiddleware::class, $middleware);
+            foreach (['user', 'manager', 'admin', 'unknown'] as $role) {
+                $this->db->runQuery('UPDATE users SET role = ?', [$role]);
+                self::assertSame($role === 'admin', $middleware->before([]), $route->pattern . ' ' . $role);
+            }
+            $this->db->exec('UPDATE users SET email_verified_at = NULL');
+            self::assertFalse($middleware->before([]));
+            $this->db->exec('UPDATE users SET email_verified_at = CURRENT_TIMESTAMP');
+            if ($route->callback[1] === 'changeRole') {
+                self::assertContains('POST', $route->methods);
+                self::assertNotContains('GET', $route->methods);
+            }
+        }
+        self::assertSame(3, $checked);
+    }
+
     public function testUnverifiedAccountsCannotAccessAnyBusinessRouteEvenWithAnAdminRole(): void
     {
         $this->db->exec("UPDATE users SET role = 'admin', email_verified_at = NULL");

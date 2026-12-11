@@ -7,6 +7,7 @@ namespace App\Utils;
 use App\Model\Client;
 use App\Model\Order;
 use App\Model\OrderLine;
+use App\Model\OrderStatusHistory;
 use App\Model\User;
 use DomainException;
 use flight\database\SimplePdo;
@@ -117,6 +118,10 @@ final class OrderWorkflow
                     }
                 }
             }
+            (new OrderStatusHistory($this->db))->copyFrom([
+                'order_id' => $orderId, 'old_status' => $from, 'new_status' => $target,
+                'user_id' => $userId, 'created_at' => $timestamp,
+            ])->insert();
             $this->db->commit();
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) { $this->db->rollBack(); }

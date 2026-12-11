@@ -27,7 +27,7 @@ class ArchiveManagerTest extends TestCase
     protected function setUp(): void
     {
         $this->db = ArchiveFixture::database();
-        $this->archives = new ArchiveManager($this->db, new Permissions());
+        $this->archives = new ArchiveManager($this->db, new Permissions(), new \App\Utils\AuditLogger($this->db));
     }
 
     /** @return array<string, array{string, int}> */
@@ -47,6 +47,11 @@ class ArchiveManagerTest extends TestCase
         self::assertNotNull($this->db->fetchField('SELECT deleted_at FROM ' . $type . ' WHERE id = ?', [$id]));
         self::assertNotContains($id, array_column($this->archives->listing(1, $type, false, 1)['records'], 'id'));
         self::assertContains($id, array_column($this->archives->listing(1, $type, true, 1)['records'], 'id'));
+        $log = $this->db->runQuery('SELECT * FROM audit_logs')->fetch(\PDO::FETCH_ASSOC);
+        self::assertSame('soft_delete', $log['action']);
+        self::assertSame($type, $log['entity_type']);
+        self::assertSame($id, (int) $log['entity_id']);
+        self::assertSame(1, (int) $log['user_id']);
     }
 
     /** @dataProvider removableRecords */
@@ -60,6 +65,7 @@ class ArchiveManagerTest extends TestCase
         $this->archives->purge(1, $type, $id);
         self::assertSame(0, (int) $this->db->fetchField('SELECT COUNT(*) FROM ' . $type . ' WHERE id = ?', [$id]));
         self::assertSame(10, (int) $this->db->fetchField('SELECT stock FROM products WHERE id = 1'));
+        self::assertSame(['soft_delete', 'permanent_delete'], $this->db->fetchColumn('SELECT action FROM audit_logs ORDER BY id'));
         if ($type === 'orders') {
             self::assertSame(0, (int) $this->db->fetchField('SELECT COUNT(*) FROM order_lines WHERE order_id = 1'));
             self::assertSame(3, (int) $this->db->fetchField('SELECT COUNT(*) FROM order_lines'));

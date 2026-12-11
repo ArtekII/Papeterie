@@ -31,11 +31,11 @@ class SqlDistributionTest extends TestCase
     public function testDistributedSchemaAndSeedMatchTheBusinessMigrations(): void
     {
         $migration = $this->database('migrations/20261208092844_create_papeterie_schema.sql', 'migrations/20261208092845_seed_papeterie.sql',
-            ['migrations/20261211000000_add_password_reset_columns.sql', 'migrations/20261211000001_email_verification_and_request_limits.sql']);
+            ['migrations/20261211000000_add_password_reset_columns.sql', 'migrations/20261211000001_email_verification_and_request_limits.sql', 'migrations/20261211000002_audit_and_order_history.sql']);
         $snapshot = $this->database('schema.sql', 'seed.sql');
         $catalog = "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name";
         self::assertSame($this->query($migration, $catalog)->fetchAll(PDO::FETCH_ASSOC), $this->query($snapshot, $catalog)->fetchAll(PDO::FETCH_ASSOC));
-        foreach (['users', 'clients', 'categories', 'products', 'orders', 'order_lines', 'password_reset_requests'] as $table) {
+        foreach (['users', 'clients', 'categories', 'products', 'orders', 'order_lines', 'password_reset_requests', 'audit_logs', 'order_status_history'] as $table) {
             foreach (['table_info', 'foreign_key_list', 'index_list'] as $pragma) {
                 $sql = 'PRAGMA ' . $pragma . '(' . $table . ')';
                 self::assertSame($this->query($migration, $sql)->fetchAll(PDO::FETCH_ASSOC), $this->query($snapshot, $sql)->fetchAll(PDO::FETCH_ASSOC));

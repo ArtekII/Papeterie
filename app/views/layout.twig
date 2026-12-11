@@ -30,6 +30,10 @@
                     <a href="{{ base_url }}archives"{% if active == 'archives' %} class="active" aria-current="page"{% endif %}>Archives</a>
                 {% endif %}
                 <a href="{{ base_url }}compte"{% if active == 'profile' %} class="active" aria-current="page"{% endif %}>Mon profil</a>
+                {% if permissions['audit.view']|default(false) %}
+                    <a href="{{ base_url }}admin/journal"{% if active == 'journal' %} class="active" aria-current="page"{% endif %}>Journal des actions</a>
+                    <a href="{{ base_url }}admin/utilisateurs"{% if active == 'users' %} class="active" aria-current="page"{% endif %}>Rôles des utilisateurs</a>
+                {% endif %}
             </nav>
         </aside>
         <div class="app-workspace">

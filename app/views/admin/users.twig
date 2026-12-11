@@ -1,0 +1,22 @@
+{% extends 'layout.twig' %}
+{% block title %}Rôles des utilisateurs — Papeterie{% endblock %}
+{% block nav %}users{% endblock %}
+{% block heading %}Rôles des utilisateurs{% endblock %}
+{% block body %}
+<section class="card">
+    <h2>Modifier un rôle</h2>
+    {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+    <p>Chaque changement est enregistré dans le <a href="{{ base_url }}admin/journal?action=role_changed">journal des actions</a>. Le dernier administrateur actif est conservé.</p>
+    <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Utilisateur</th><th scope="col">Rôle</th></tr></thead>
+        <tbody>{% for user in users %}<tr><td>{{ user.name }} (n° {{ user.id }})</td><td>
+            <form method="post" action="{{ base_url }}admin/utilisateurs/{{ user.id }}/role">
+                <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
+                <label for="role-{{ user.id }}">Rôle de {{ user.name }}</label>
+                <select id="role-{{ user.id }}" name="role">{% for value, label in {'user': 'Vendeur', 'manager': 'Gestionnaire', 'admin': 'Administrateur'} %}<option value="{{ value }}"{{ user.role == value ? ' selected' }}>{{ label }}</option>{% endfor %}</select>
+                <button type="submit" class="button primary">Enregistrer</button>
+            </form>
+        </td></tr>{% endfor %}</tbody>
+    </table></div>
+</section>
+{% endblock %}

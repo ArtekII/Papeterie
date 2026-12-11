@@ -1,0 +1,32 @@
+{% extends 'layout.twig' %}
+{% block title %}Journal des actions — Papeterie{% endblock %}
+{% block nav %}journal{% endblock %}
+{% block heading %}Journal des actions{% endblock %}
+{% block body %}
+<section class="card">
+    <h2>Actions sensibles</h2>
+    <form method="get" action="{{ base_url }}admin/journal">
+        <div class="field"><label for="action">Action</label><select id="action" name="action"><option value="">Toutes</option>{% for key, label in actions %}<option value="{{ key }}"{{ action == key ? ' selected' }}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="user-id">Utilisateur associé</label><select id="user-id" name="user_id"><option value="">Tous</option>{% for user in users %}<option value="{{ user.id }}"{{ user_id == user.id ? ' selected' }}>{{ user.name }} (n° {{ user.id }})</option>{% endfor %}</select></div>
+        <div class="field"><label for="date-from">Du</label><input id="date-from" name="date_from" type="date" value="{{ date_from }}"></div>
+        <div class="field"><label for="date-to">Au</label><input id="date-to" name="date_to" type="date" value="{{ date_to }}"></div>
+        <div class="form-actions"><button class="button primary" type="submit">Filtrer</button><a href="{{ base_url }}admin/journal">Réinitialiser</a></div>
+    </form>
+    <p>{{ total }} action(s). Pour une connexion échouée, l’utilisateur associé est le compte visé, s’il existe.</p>
+    <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Date</th><th scope="col">Action</th><th scope="col">Utilisateur associé</th><th scope="col">Élément</th><th scope="col">Changement</th></tr></thead>
+        <tbody>{% for entry in records %}<tr>
+            <td>{{ entry.created_at|date('d/m/Y H:i:s') }}</td><td>{{ actions[entry.action] }}</td>
+            <td>{{ entry.user_name|default(entry.user_id ? 'Utilisateur supprimé' : 'Non identifié') }}{% if entry.user_id %} (n° {{ entry.user_id }}){% endif %}</td>
+            <td>{{ entry.entity_type }}{% if entry.entity_id %} n° {{ entry.entity_id }}{% endif %}</td>
+            <td>{% if entry.action == 'role_changed' %}{{ entry.old_value }} → {{ entry.new_value }}{% else %}—{% endif %}</td>
+        </tr>{% else %}<tr><td colspan="5">Aucune action pour ces filtres.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% set filters = {'action': action, 'user_id': user_id, 'date_from': date_from, 'date_to': date_to} %}
+    <nav class="pagination" aria-label="Pagination du journal">
+        {% if page > 1 %}<a href="{{ base_url }}admin/journal?{{ filters|merge({'page': page - 1})|url_encode }}">Précédent</a>{% endif %}
+        <span>Page {{ page }} sur {{ total_pages }}</span>
+        {% if page < total_pages %}<a href="{{ base_url }}admin/journal?{{ filters|merge({'page': page + 1})|url_encode }}">Suivant</a>{% endif %}
+    </nav>
+</section>
+{% endblock %}

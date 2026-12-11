@@ -43,6 +43,9 @@ class AuthControllerTest extends TestCase
         $verificationMigration = file_get_contents(__DIR__ . '/../../migrations/20261211000001_email_verification_and_request_limits.sql');
         self::assertIsString($verificationMigration);
         $this->db->exec($verificationMigration);
+        $auditMigration = file_get_contents(__DIR__ . '/../../migrations/20261211000002_audit_and_order_history.sql');
+        self::assertIsString($auditMigration);
+        $this->db->exec($auditMigration);
         $this->session = $this->createMock(Session::class);
         $values = ['registration_csrf' => 'valid-token'];
         $this->session->method('get')->willReturnCallback(static function (string $key) use (&$values) {
@@ -87,7 +90,7 @@ class AuthControllerTest extends TestCase
         $config = new Config(['app' => ['base_url' => '/shop']]);
         $mail = $this->mail ?? new \App\Utils\LocalEmail($config);
         return new AuthController($this->app, $this->db, $this->session, $config,
-            new \App\Utils\EmailRequestLimiter($this->db), new \App\Utils\EmailVerification($mail), $mail);
+            new \App\Utils\EmailRequestLimiter($this->db), new \App\Utils\EmailVerification($mail), $mail, new \App\Utils\AuditLogger($this->db));
     }
 
     private function userCount(): int
@@ -566,6 +569,22 @@ class AuthControllerTest extends TestCase
         self::assertIsString($this->rendered['csrf_token']);
         self::assertSame(64, strlen($this->rendered['csrf_token']));
         self::assertArrayNotHasKey('password', $this->rendered);
+    }
+
+    public function testFailedLoginsNeverRecordPasswordsEmailsOrTokens(): void
+    {
+        $this->seedUser();
+        $this->login(['password' => 'private-password-marker']);
+        $this->login(['email' => 'unknown-private@example.com', 'password' => 'private-password-marker']);
+        $this->login(['email' => [], 'password' => []]);
+        $logs = $this->db->runQuery('SELECT * FROM audit_logs ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        self::assertCount(3, $logs);
+        self::assertSame(['login_failed', 'login_failed', 'login_failed'], array_column($logs, 'action'));
+        self::assertSame([1, null, null], array_column($logs, 'user_id'));
+        $json = json_encode($logs, JSON_THROW_ON_ERROR);
+        foreach (['private-password-marker', 'unknown-private@example.com', 'login-token', 'long-password-123'] as $secret) {
+            self::assertStringNotContainsString($secret, $json);
+        }
     }
 
     public function testLoginRefreshesOutdatedPasswordHash(): void

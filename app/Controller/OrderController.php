@@ -295,6 +295,7 @@ class OrderController
         $statusActions = $viewer !== null
             ? $this->workflow->available($viewer->role, (int) $viewer->id, (int) $order->user_id, $order->status) : [];
         $this->app->render('orders/show', [
+            'status_history' => $this->db->runQuery('SELECT h.*, u.name AS user_name FROM order_status_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.order_id = ? ORDER BY h.created_at ASC, h.id ASC', [$id])->fetchAll(\PDO::FETCH_ASSOC),
             'status_actions' => $statusActions, 'status_labels' => OrderWorkflow::LABELS,
             'status_error' => $statusError, 'status_changed' => $statusChanged,
             'client_info' => $client !== null ? [
