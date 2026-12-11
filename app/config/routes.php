@@ -27,6 +27,12 @@ $guard = $container->create(PermissionMiddleware::class);
 $router->group('', function (Router $router) use ($guard) {
     $router->get('/connexion', [AuthController::class, 'showLogin'])->addMiddleware($guard->requiring('auth.login'));
     $router->post('/connexion', [AuthController::class, 'login'])->addMiddleware($guard->requiring('auth.login'));
+   
+    $router->get('/mot-de-passe-oublie', [AuthController::class, 'showForgotPassword'])->addMiddleware($guard->requiring('auth.forgot_password'));
+    $router->post('/mot-de-passe-oublie', [AuthController::class, 'sendResetLink'])->addMiddleware($guard->requiring('auth.forgot_password'));
+    $router->get('/mot-de-passe-reinitialiser/@token', [AuthController::class, 'showResetPassword'])->addMiddleware($guard->requiring('auth.reset_password'));
+    $router->post('/mot-de-passe-reinitialiser/@token', [AuthController::class, 'resetPassword'])->addMiddleware($guard->requiring('auth.reset_password'));
+
     $router->group('', function (Router $router) use ($guard) {
         $router->get('/compte', [AuthController::class, 'account']);
         $router->post('/compte', [AuthController::class, 'updateProfile'])->addMiddleware($guard->requiring('profile.update'));

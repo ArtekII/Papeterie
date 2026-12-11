@@ -35,6 +35,9 @@ class AuthControllerTest extends TestCase
         $sql = file_get_contents(__DIR__ . '/../../migrations/20261208092844_create_papeterie_schema.sql');
         self::assertIsString($sql);
         $this->db->exec($sql);
+        $resetMigration = file_get_contents(__DIR__ . '/../../migrations/20261211000000_add_password_reset_columns.sql');
+        self::assertIsString($resetMigration);
+        $this->db->exec($resetMigration);
         $this->session = $this->createMock(Session::class);
         $values = ['registration_csrf' => 'valid-token'];
         $this->session->method('get')->willReturnCallback(static function (string $key) use (&$values) {
@@ -332,6 +335,219 @@ class AuthControllerTest extends TestCase
         $this->db->exec("UPDATE users SET deleted_at = '2026-12-08'");
         self::assertFalse($middleware->before([]));
         self::assertNull($this->session->get('user_id'));
+    }
+
+    public function testResetPasswordFormPassesTheLinkTokenAndCreatesASeparateCsrfToken(): void
+    {
+        $linkToken = str_repeat('a', 64);
+        $this->seedPasswordReset($linkToken);
+        $this->session->delete('auth_csrf');
+        $this->controller()->showResetPassword($linkToken);
+        self::assertSame('auth/reset_password', $this->template);
+        self::assertSame($linkToken, $this->rendered['token']);
+        self::assertIsString($this->rendered['csrf_token']);
+        self::assertSame(64, strlen($this->rendered['csrf_token']));
+        self::assertNotSame($linkToken, $this->rendered['csrf_token']);
+        self::assertSame($this->session->get('auth_csrf'), $this->rendered['csrf_token']);
+        self::assertSame('no-store', $this->response->getHeader('Cache-Control'));
+        $csrfToken = $this->rendered['csrf_token'];
+        $this->controller()->showResetPassword($linkToken);
+        self::assertSame($csrfToken, $this->rendered['csrf_token']);
+    }
+
+    private function seedPasswordReset(string $token, ?string $expiration = null): void
+    {
+        $this->seedUser();
+        $this->db->runQuery('UPDATE users SET password_reset_token = ?, password_reset_expires_at = ? WHERE id = 1',
+            [$token, $expiration ?? date('Y-m-d H:i:s', time() + 3600)]);
+    }
+
+    /** @param array<string, mixed> $overrides */
+    private function submitPasswordReset(string $token, array $overrides = []): void
+    {
+        $request = $this->getMockBuilder(Request::class)->disableOriginalConstructor()->getMock();
+        $request->data = new \flight\util\Collection($overrides + [
+            'csrf_token' => 'login-token', 'password' => 'new-password-456', 'password_confirmation' => 'new-password-456',
+        ]);
+        $this->app->map('request', static function () use ($request): Request { return $request; });
+        $this->controller()->resetPassword($token);
+    }
+
+    public function testSuccessfulPasswordResetChangesOnlyThePasswordAndConsumesTheToken(): void
+    {
+        $token = str_repeat('a', 64);
+        $this->seedPasswordReset($token);
+        $this->session->expects($this->once())->method('regenerate')->with(true)->willReturnSelf();
+        $this->submitPasswordReset($token, ['role' => 'admin', 'id' => 2, 'email' => 'other@example.com']);
+        self::assertSame(303, $this->response->status());
+        self::assertSame('/shop/connexion', $this->response->getHeader('Location'));
+        $row = $this->db->fetchRow('SELECT * FROM users WHERE id = 1');
+        self::assertNotNull($row);
+        self::assertTrue(password_verify('new-password-456', $row['password_hash']));
+        self::assertFalse(password_verify('long-password-123', $row['password_hash']));
+        self::assertNull($row['password_reset_token']);
+        self::assertNull($row['password_reset_expires_at']);
+        self::assertSame('user', $row['role']);
+        self::assertSame('alice@example.com', $row['email']);
+        self::assertNull($this->session->get('user_id'));
+        self::assertNull($this->session->get('auth_csrf'));
+        $this->controller()->showLogin();
+        self::assertStringContainsString('réinitialisé', $this->rendered['notice']);
+    }
+
+    /** @dataProvider rejectedResetStates */
+    public function testInvalidResetLinksAreRejectedOnGetAndPostWithoutChangingThePassword(string $state): void
+    {
+        $token = str_repeat('a', 64);
+        $this->seedPasswordReset($token);
+        if ($state === 'expired') $this->db->runQuery('UPDATE users SET password_reset_expires_at = ?', [date('Y-m-d H:i:s', time() - 1)]);
+        if ($state === 'used') $this->db->exec('UPDATE users SET password_reset_token = NULL, password_reset_expires_at = NULL');
+        if ($state === 'archived') $this->db->exec("UPDATE users SET deleted_at = '2026-12-11'");
+        if ($state === 'missing expiration') $this->db->exec('UPDATE users SET password_reset_expires_at = NULL');
+        if ($state === 'invalid date') $this->db->exec("UPDATE users SET password_reset_expires_at = '9999-99-99 99:99:99'");
+        if ($state === 'unknown') $token = str_repeat('b', 64);
+        if ($state === 'malformed') $token = 'bad-token';
+        $hash = $this->db->fetchField('SELECT password_hash FROM users');
+        $this->controller()->showResetPassword($token);
+        self::assertSame(400, $this->response->status());
+        self::assertTrue($this->rendered['invalid_token']);
+        self::assertStringContainsString('invalide ou a expiré', $this->rendered['error']);
+        $this->submitPasswordReset($token);
+        self::assertSame(400, $this->response->status());
+        self::assertSame('auth/reset_password', $this->template);
+        self::assertTrue($this->rendered['invalid_token']);
+        self::assertSame($hash, $this->db->fetchField('SELECT password_hash FROM users'));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function rejectedResetStates(): array
+    {
+        return array_combine(['expired', 'used', 'archived', 'missing expiration', 'invalid date', 'unknown', 'malformed'],
+            [['expired'], ['used'], ['archived'], ['missing expiration'], ['invalid date'], ['unknown'], ['malformed']]);
+    }
+
+    public function testResetCsrfAndConfirmationErrorsAreVisibleWithoutConsumingTheToken(): void
+    {
+        $token = str_repeat('a', 64);
+        $this->seedPasswordReset($token);
+        $hash = $this->db->fetchField('SELECT password_hash FROM users');
+        $this->submitPasswordReset($token, ['csrf_token' => []]);
+        self::assertSame(403, $this->response->status());
+        self::assertStringContainsString('formulaire a expiré', $this->rendered['error']);
+        $this->submitPasswordReset($token, ['password' => [], 'password_confirmation' => []]);
+        self::assertSame(422, $this->response->status());
+        self::assertSame(['password', 'password_confirmation'], array_keys($this->rendered['field_errors']));
+        self::assertSame($token, $this->db->fetchField('SELECT password_reset_token FROM users'));
+        self::assertSame($hash, $this->db->fetchField('SELECT password_hash FROM users'));
+        self::assertArrayNotHasKey('password', $this->rendered);
+        self::assertArrayNotHasKey('password_confirmation', $this->rendered);
+    }
+
+    /** @dataProvider registrationPasswords */
+    public function testResetPasswordsFollowTheRegistrationRules(string $password, bool $valid): void
+    {
+        $token = str_repeat('a', 64);
+        $this->seedPasswordReset($token);
+        $this->submitPasswordReset($token, ['password' => $password, 'password_confirmation' => $password]);
+        self::assertSame($valid ? 303 : 422, $this->response->status());
+        self::assertTrue(password_verify($valid ? $password : 'long-password-123', (string) $this->db->fetchField('SELECT password_hash FROM users')));
+    }
+
+    public function testTwoRequestsThatAlreadyLoadedTheTokenCannotBothConsumeIt(): void
+    {
+        $token = str_repeat('a', 64);
+        $this->seedPasswordReset($token);
+        $first = (new \App\Model\User($this->db))->activeByPasswordResetToken($token);
+        $second = (new \App\Model\User($this->db))->activeByPasswordResetToken($token);
+        self::assertNotNull($first);
+        self::assertNotNull($second);
+        $firstHash = password_hash('first-password-123', PASSWORD_DEFAULT);
+        self::assertTrue($first->consumePasswordResetToken($token, $firstHash));
+        self::assertFalse($second->consumePasswordResetToken($token, password_hash('second-password-123', PASSWORD_DEFAULT)));
+        self::assertSame($firstHash, $this->db->fetchField('SELECT password_hash FROM users'));
+        $this->submitPasswordReset($token);
+        self::assertSame(400, $this->response->status());
+    }
+
+    public function testTokenExpirationAndAccountStateAreRecheckedWhenConsuming(): void
+    {
+        $token = str_repeat('a', 64);
+        $this->seedPasswordReset($token);
+        $loaded = (new \App\Model\User($this->db))->activeByPasswordResetToken($token);
+        self::assertNotNull($loaded);
+        $hash = $this->db->fetchField('SELECT password_hash FROM users');
+        foreach ([
+            ['password_reset_expires_at', date('Y-m-d H:i:s', time() - 1)],
+            ['password_reset_token', str_repeat('b', 64)], ['deleted_at', date('Y-m-d H:i:s')],
+        ] as [$column, $value]) {
+            $this->db->runQuery('UPDATE users SET password_reset_token = ?, password_reset_expires_at = ?, deleted_at = NULL',
+                [$token, date('Y-m-d H:i:s', time() + 3600)]);
+            $this->db->runQuery('UPDATE users SET ' . $column . ' = ?', [$value]);
+            self::assertFalse($loaded->consumePasswordResetToken($token, password_hash('new-password-456', PASSWORD_DEFAULT)));
+            self::assertSame($hash, $this->db->fetchField('SELECT password_hash FROM users'));
+        }
+    }
+
+    /** @param array<string, mixed> $overrides */
+    private function submitResetLinkRequest(array $overrides = []): void
+    {
+        $this->response->status(200);
+        $request = $this->getMockBuilder(Request::class)->disableOriginalConstructor()->getMock();
+        $request->data = new \flight\util\Collection($overrides + [
+            'email' => 'alice@example.com', 'csrf_token' => 'login-token',
+        ]);
+        $this->app->map('request', static function () use ($request): Request { return $request; });
+        $this->controller()->sendResetLink();
+    }
+
+    public function testResetLinkConfirmationAppearsOnTheRequestPageAndDoesNotLeakToLogin(): void
+    {
+        $this->seedUser();
+        $this->session->set('auth_notice', 'Un lien de réinitialisation a été envoyé à votre adresse e-mail.');
+        $this->session->set('auth_error', 'Ancien message');
+        $this->submitResetLinkRequest(['email' => ' ALICE@EXAMPLE.COM ']);
+        self::assertSame(200, $this->response->status());
+        self::assertSame('auth/forgot_password', $this->template);
+        self::assertSame('alice@example.com', $this->rendered['email']);
+        self::assertSame('login-token', $this->rendered['csrf_token']);
+        self::assertStringContainsString('un lien de réinitialisation', $this->rendered['notice']);
+        self::assertSame(64, strlen((string) $this->db->fetchField('SELECT password_reset_token FROM users')));
+        self::assertNull($this->session->get('auth_notice'));
+        self::assertNull($this->session->get('auth_error'));
+        $this->controller()->showLogin();
+        self::assertSame('', $this->rendered['notice']);
+    }
+
+    public function testResetLinkRequestsShowTheSameConfirmationForKnownUnknownAndArchivedAccounts(): void
+    {
+        $this->seedUser();
+        $this->submitResetLinkRequest();
+        $notice = $this->rendered['notice'];
+        $token = $this->db->fetchField('SELECT password_reset_token FROM users');
+        $this->submitResetLinkRequest(['email' => 'unknown@example.com']);
+        self::assertSame(200, $this->response->status());
+        self::assertSame('auth/forgot_password', $this->template);
+        self::assertSame($notice, $this->rendered['notice']);
+        self::assertSame($token, $this->db->fetchField('SELECT password_reset_token FROM users'));
+        $this->db->exec("UPDATE users SET deleted_at = '2026-12-11'");
+        $this->submitResetLinkRequest();
+        self::assertSame($notice, $this->rendered['notice']);
+        self::assertSame($token, $this->db->fetchField('SELECT password_reset_token FROM users'));
+        $this->controller()->showLogin();
+        self::assertSame('', $this->rendered['notice']);
+    }
+
+    public function testForgotPasswordFormCreatesAndReusesASessionCsrfToken(): void
+    {
+        $this->controller()->showForgotPassword();
+        self::assertSame('auth/forgot_password', $this->template);
+        self::assertIsString($this->rendered['csrf_token']);
+        self::assertSame(64, strlen($this->rendered['csrf_token']));
+        $token = $this->rendered['csrf_token'];
+        self::assertSame($this->session->get('auth_csrf'), $token);
+        self::assertSame('no-store', $this->response->getHeader('Cache-Control'));
+        $this->controller()->showForgotPassword();
+        self::assertSame($token, $this->rendered['csrf_token']);
     }
 
     public function testLoginFormCreatesTokenAndNeverRepopulatesPassword(): void

@@ -12,7 +12,7 @@ class PermissionsTest extends TestCase
     public function testRoleMatrix(): void
     {
         $permissions = new Permissions();
-        $guest = ['auth.register', 'auth.login', 'auth.reset_password'];
+        $guest = ['auth.register', 'auth.login', 'auth.forgot_password', 'auth.reset_password'];
         $user = ['auth.logout', 'auth.reset_password', 'clients.view', 'clients.create', 'clients.update',
             'products.view', 'orders.view', 'orders.create', 'orders.update_own', 'profile.update', 'profile.change_password'];
         $manager = array_merge($user, ['clients.delete', 'products.create', 'products.update', 'products.delete',

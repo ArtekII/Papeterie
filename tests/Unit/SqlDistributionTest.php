@@ -16,10 +16,11 @@ class SqlDistributionTest extends TestCase
         return $statement;
     }
 
-    private function database(string $schemaPath, string $seedPath): PDO
+    /** @param list<string> $followingMigrations */
+    private function database(string $schemaPath, string $seedPath, array $followingMigrations = []): PDO
     {
         $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        foreach ([$schemaPath, $seedPath] as $path) {
+        foreach (array_merge([$schemaPath, $seedPath], $followingMigrations) as $path) {
             $sql = file_get_contents(__DIR__ . '/../../' . $path);
             self::assertIsString($sql);
             $db->exec($sql);
@@ -29,11 +30,16 @@ class SqlDistributionTest extends TestCase
 
     public function testDistributedSchemaAndSeedMatchTheBusinessMigrations(): void
     {
-        $migration = $this->database('migrations/20261208092844_create_papeterie_schema.sql', 'migrations/20261208092845_seed_papeterie.sql');
+        $migration = $this->database('migrations/20261208092844_create_papeterie_schema.sql', 'migrations/20261208092845_seed_papeterie.sql',
+            ['migrations/20261211000000_add_password_reset_columns.sql']);
         $snapshot = $this->database('schema.sql', 'seed.sql');
-        $catalog = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name";
+        $catalog = "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name";
         self::assertSame($this->query($migration, $catalog)->fetchAll(PDO::FETCH_ASSOC), $this->query($snapshot, $catalog)->fetchAll(PDO::FETCH_ASSOC));
         foreach (['users', 'clients', 'categories', 'products', 'orders', 'order_lines'] as $table) {
+            foreach (['table_info', 'foreign_key_list', 'index_list'] as $pragma) {
+                $sql = 'PRAGMA ' . $pragma . '(' . $table . ')';
+                self::assertSame($this->query($migration, $sql)->fetchAll(PDO::FETCH_ASSOC), $this->query($snapshot, $sql)->fetchAll(PDO::FETCH_ASSOC));
+            }
             $query = $this->query($snapshot, 'SELECT * FROM ' . $table . ' ORDER BY id');
             $copy = $query->fetchAll(PDO::FETCH_ASSOC);
             $original = $this->query($migration, 'SELECT * FROM ' . $table . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
@@ -48,6 +54,24 @@ class SqlDistributionTest extends TestCase
         }
         self::assertSame(1, (int) $this->query($snapshot, 'PRAGMA foreign_keys')->fetchColumn());
         self::assertSame([], $this->query($snapshot, 'PRAGMA foreign_key_check')->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    public function testPasswordResetMigrationPreservesUsersAndAllowsNullableResetFields(): void
+    {
+        $db = $this->database('migrations/20261208092844_create_papeterie_schema.sql', 'migrations/20261208092845_seed_papeterie.sql');
+        $original = $this->query($db, 'SELECT id, email, password_hash, role FROM users ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $sql = file_get_contents(__DIR__ . '/../../migrations/20261211000000_add_password_reset_columns.sql');
+        self::assertIsString($sql);
+        $db->exec($sql);
+        self::assertSame($original, $this->query($db, 'SELECT id, email, password_hash, role FROM users ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+        self::assertSame(2, (int) $this->query($db, 'SELECT COUNT(*) FROM users WHERE password_reset_token IS NULL AND password_reset_expires_at IS NULL')->fetchColumn());
+        $update = $db->prepare('UPDATE users SET password_reset_token = ?, password_reset_expires_at = ? WHERE id = ?');
+        self::assertInstanceOf(\PDOStatement::class, $update);
+        $update->execute(['test-token', '2026-12-11 15:00:00', 1]);
+        self::assertSame(['password_reset_token' => 'test-token', 'password_reset_expires_at' => '2026-12-11 15:00:00'],
+            $this->query($db, 'SELECT password_reset_token, password_reset_expires_at FROM users WHERE id = 1')->fetch(PDO::FETCH_ASSOC));
+        $update->execute([null, null, 1]);
+        self::assertSame(2, (int) $this->query($db, 'SELECT COUNT(*) FROM users WHERE password_reset_token IS NULL AND password_reset_expires_at IS NULL')->fetchColumn());
     }
 
     public function testDocumentedDemoAccountsAndTwoLineOrderAreUsable(): void

@@ -334,6 +334,69 @@ class ViewsTest extends TestCase
         }
     }
 
+    public function testResetPasswordFormUsesTheLinkTokenAndNeverRepopulatesPasswords(): void
+    {
+        $html = $this->twig->render('auth/reset_password.twig', array_replace($this->context('guest'), [
+            'base_url' => '/shop/', 'token' => 'a/b?"', 'csrf_token' => 'csrf-token',
+            'password' => 'must-not-appear', 'password_confirmation' => 'must-not-appear',
+            'field_errors' => ['password' => 'Trop court <script>bad()</script>', 'password_confirmation' => 'Confirmation différente.'],
+        ]));
+        self::assertStringContainsString('action="/shop/mot-de-passe-reinitialiser/a%2Fb%3F%22"', $html);
+        self::assertStringContainsString('name="csrf_token" value="csrf-token"', $html);
+        self::assertStringContainsString('href="/shop/connexion"', $html);
+        self::assertStringContainsString('aria-describedby="password-help password-error"', $html);
+        self::assertStringContainsString('aria-describedby="password-confirmation-error"', $html);
+        self::assertStringNotContainsString('must-not-appear', $html);
+        self::assertStringNotContainsString('<script>bad()</script>', $html);
+        self::assertSame(2, substr_count($html, 'aria-invalid="true"'));
+        self::assertSame(2, substr_count($html, 'autocomplete="new-password" minlength="12" maxlength="72"'));
+        $document = new \DOMDocument();
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        self::assertSame(2.0, $xpath->evaluate('count(//input[@type="password"])'));
+        self::assertSame(0.0, $xpath->evaluate('count(//input[@type="password"]/@value)'));
+    }
+
+    public function testInvalidResetLinkViewOffersAnotherRequestWithoutAPasswordForm(): void
+    {
+        $html = $this->twig->render('auth/reset_password.twig', $this->context('guest') + ['invalid_token' => true]);
+        self::assertStringContainsString('Ce lien est invalide ou a expiré.', $html);
+        self::assertStringContainsString('href="/mot-de-passe-oublie"', $html);
+        self::assertStringNotContainsString('type="password"', $html);
+    }
+
+    public function testForgotPasswordFormRendersWithOnlyTheCsrfToken(): void
+    {
+        $html = $this->twig->render('auth/forgot_password.twig', array_replace($this->context('guest'), ['base_url' => '/shop/', 'csrf_token' => 'forgot-token']));
+        self::assertStringContainsString('action="/shop/mot-de-passe-oublie"', $html);
+        self::assertStringContainsString('name="csrf_token" value="forgot-token"', $html);
+        self::assertStringContainsString('name="email" type="email"', $html);
+        self::assertStringContainsString('value="" maxlength="254" required', $html);
+        self::assertStringContainsString('href="/shop/connexion"', $html);
+        self::assertStringContainsString('class="auth-shell"', $html);
+        self::assertStringNotContainsString('type="password"', $html);
+        self::assertStringContainsString('src="/shop/js/forms.js" nonce="nonce" defer', $html);
+    }
+
+    public function testForgotPasswordFormKeepsEmailAndEscapesItsMessages(): void
+    {
+        $email = '" autofocus onfocus="alert(1)';
+        $html = $this->twig->render('auth/forgot_password.twig', $this->context('guest') + [
+            'csrf_token' => 'token', 'email' => $email,
+            'field_errors' => ['email' => 'Adresse invalide <script>bad()</script>'],
+            'notice' => 'Si un compte correspond à cette adresse, un lien vous sera envoyé.',
+        ]);
+        $document = new \DOMDocument();
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        self::assertSame($email, $xpath->evaluate('string(//input[@name="email"]/@value)'));
+        self::assertSame('true', $xpath->evaluate('string(//input[@name="email"]/@aria-invalid)'));
+        self::assertSame('email-error', $xpath->evaluate('string(//input[@name="email"]/@aria-describedby)'));
+        self::assertSame(0.0, $xpath->evaluate('count(//input[@onfocus])'));
+        self::assertStringNotContainsString('<script>bad()</script>', $html);
+        self::assertSame(1.0, $xpath->evaluate('count(//div[@role="status"])'));
+    }
+
     public function testGuestPagesUseTheCentredCard(): void
     {
         $html = $this->twig->render('auth/register.twig', $this->context('guest') + ['errors' => [], 'name' => '', 'email' => '', 'csrf_token' => 't']);

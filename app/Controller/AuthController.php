@@ -290,6 +290,134 @@ class AuthController
         ]);
     }
 
+    public function showForgotPassword(): void
+    {
+        $token = $this->session->get('auth_csrf');
+        if (!is_string($token)) {
+            $token = bin2hex(random_bytes(32));
+            $this->session->set('auth_csrf', $token);
+        }
+        $this->app->response()->header('Cache-Control', 'no-store');
+        $this->app->render('auth/forgot_password', ['csrf_token' => $token]);
+    }
+
+    public function sendResetLink(): void
+    {
+        $data = $this->app->request()->data;
+        $email = is_string($data['email']) ? strtolower(trim($data['email'])) : '';
+        if (!$this->validAuthToken($data['csrf_token'])) {
+            $this->app->response()->status(403);
+            $this->showForgotPassword();
+            return;
+        }
+        if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $this->app->response()->status(422);
+            $this->showForgotPassword();
+            return;
+        }
+        $user = (new User($this->db))->activeByEmail($email);
+        if ($user !== null) {
+            $token = bin2hex(random_bytes(32));
+            $user->password_reset_token = $token;
+            $user->password_reset_expires_at = (new \DateTimeImmutable('+1 hour'))->format('Y-m-d H:i:s');
+            $user->save();
+            // Simulation uniquement en développement.
+            if ($this->config->env() === 'development') {
+                $link = 'http://localhost:8000'
+                    . $this->config->baseUrl()
+                    . 'mot-de-passe-reinitialiser/'
+                    . rawurlencode($token);
+
+                $message = json_encode([
+                    'destinataire' => $email,
+                    'lien' => $link,
+                    'expiration' => $user->password_reset_expires_at,
+                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+                $file = dirname(__DIR__) . '/log/email-reinitialisation.json';
+
+                if (file_put_contents($file, $message, LOCK_EX) === false) {
+                    throw new \RuntimeException("Impossible de simuler l'envoi.");
+                }
+            }
+        }
+        // This request displays its feedback here, rather than on the login page.
+        $this->session->delete('auth_notice');
+        $this->session->delete('auth_error');
+        $this->app->response()->header('Cache-Control', 'no-store');
+        $this->app->render('auth/forgot_password', [
+            'csrf_token' => $data['csrf_token'], 'email' => $email,
+            'notice' => 'Si un compte correspond à cette adresse, un lien de réinitialisation vous sera envoyé.',
+        ]);
+    }
+
+    public function showResetPassword(string $token): void
+    {
+        if ((new User($this->db))->activeByPasswordResetToken($token) === null) {
+            $this->invalidResetLink($token);
+            return;
+        }
+        $this->resetForm($token);
+    }
+
+    public function resetPassword(string $token): void
+    {
+        $data = $this->app->request()->data;
+        if (!$this->validAuthToken($data['csrf_token'])) {
+            $this->app->response()->status(403);
+            $this->resetForm($token, [], 'Le formulaire a expiré. Rechargez la page avant de réessayer.');
+            return;
+        }
+        $user = (new User($this->db))->activeByPasswordResetToken($token);
+        if ($user === null) {
+            $this->invalidResetLink($token);
+            return;
+        }
+        $password = is_string($data['password']) ? $data['password'] : '';
+        $confirmation = is_string($data['password_confirmation']) ? $data['password_confirmation'] : '';
+        $errors = [];
+        if (FormValidation::length($password) < 12 || strlen($password) > 72 || strpos($password, "\0") !== false) {
+            $errors['password'] = 'Au moins 12 caractères et au maximum 72 octets, sans caractère nul.';
+        }
+        if ($confirmation === '' || $password !== $confirmation) {
+            $errors['password_confirmation'] = 'Les mots de passe ne correspondent pas.';
+        }
+        if ($errors !== []) {
+            $this->app->response()->status(422);
+            $this->resetForm($token, $errors);
+            return;
+        }
+        if (!$user->consumePasswordResetToken($token, password_hash($password, PASSWORD_DEFAULT))) {
+            $this->invalidResetLink($token);
+            return;
+        }
+        $this->session->delete('auth_csrf');
+        $this->session->regenerate(true);
+        $this->session->set('auth_notice', 'Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.');
+        $this->redirect('connexion');
+    }
+
+    private function invalidResetLink(string $token): void
+    {
+        $this->app->response()->status(400);
+        $this->resetForm($token, [], 'Le lien de réinitialisation est invalide ou a expiré.', true);
+    }
+
+    /** @param array<string, string> $fieldErrors */
+    private function resetForm(string $token, array $fieldErrors = [], string $error = '', bool $invalidToken = false): void
+    {
+        $csrfToken = $this->session->get('auth_csrf');
+        if (!is_string($csrfToken)) {
+            $csrfToken = bin2hex(random_bytes(32));
+            $this->session->set('auth_csrf', $csrfToken);
+        }
+        $this->app->response()->header('Cache-Control', 'no-store');
+        $this->app->render('auth/reset_password', [
+            'token' => $token, 'csrf_token' => $csrfToken, 'field_errors' => $fieldErrors,
+            'error' => $error, 'invalid_token' => $invalidToken,
+        ]);
+    }
+
     public function logout(): void
     {
         if (!$this->validAuthToken($this->app->request()->data['csrf_token'])) {

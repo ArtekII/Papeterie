@@ -1,4 +1,4 @@
-Schéma de la migration SQLite actuelle. Les validations de formulaire sont assurées par l’application ; elles ne sont pas des contraintes `CHECK` dans cette migration.
+Schéma des migrations SQLite actuelles, y compris `20261211000000_add_password_reset_columns.sql`. Les validations de formulaire sont assurées par l’application ; elles ne sont pas des contraintes `CHECK` dans ces migrations.
 
 | Entité | Attribut | Type SQLite | Contraintes |
 |---|---|---|---|
@@ -10,6 +10,8 @@ Schéma de la migration SQLite actuelle. Les validations de formulaire sont assu
 | `users` | `created_at` | TEXT | NULL (géré par l'application) |
 | `users` | `updated_at` | TEXT | NULL (géré par l'application) |
 | `users` | `deleted_at` | TEXT | NULL (suppression logique) |
+| `users` | `password_reset_token` | TEXT | NULL (aucune demande en cours) |
+| `users` | `password_reset_expires_at` | TEXT | NULL (expiration de la demande) |
 | `clients` | `id` | INTEGER | PK, AUTOINCREMENT |
 | `clients` | `name` | TEXT | NOT NULL |
 | `clients` | `email` | TEXT | UNIQUE (NULL autorisé) |

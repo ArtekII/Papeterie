@@ -1,4 +1,4 @@
--- Copie du schema metier SQLite. Reference : migrations/20261208092844_create_papeterie_schema.sql.
+-- Schema metier SQLite incluant les migrations 20261208092844 et 20261211000000.
 -- Import manuel sur une base de demonstration vide uniquement ; ne pas combiner avec runway migrate.
 -- SQLite migration: papeterie schema
 PRAGMA foreign_keys = ON;
@@ -11,7 +11,9 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL DEFAULT 'user',
     created_at TEXT,
     updated_at TEXT,
-    deleted_at TEXT
+    deleted_at TEXT,
+    password_reset_token TEXT,
+    password_reset_expires_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS clients (
