@@ -3,7 +3,7 @@
 {% block nav %}products{% endblock %}
 {% block heading %}{{ product.name }}{% endblock %}
 {% block body %}
-<a class="back-link" href="{{ base_url }}produits">← Tous les produits</a>
+<a class="back-link" href="{{ return_url|default(base_url ~ 'produits') }}">← Tous les produits</a>
 <section class="card">
     <dl class="details">
         <div><dt>Catégorie</dt><dd>{{ product.category_name ?? '—' }}</dd></div>

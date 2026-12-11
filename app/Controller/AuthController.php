@@ -150,6 +150,7 @@ class AuthController
         $this->session->clear();
         $this->session->regenerate(true);
         $this->session->set('user_id', (int) $user->id);
+        $this->session->set('profile_notice', 'Vous êtes connecté.');
         $this->redirect('compte', 303);
     }
 
@@ -298,6 +299,7 @@ class AuthController
         }
         $this->session->clear();
         $this->session->regenerate(true);
+        $this->session->set('auth_notice', 'Vous êtes déconnecté.');
         $this->redirect('connexion', 303);
     }
 
@@ -323,7 +325,10 @@ class AuthController
             $this->session->set('auth_csrf', $token);
         }
         $this->app->response()->header('Cache-Control', 'no-store');
-        $this->app->render('auth/login', ['error' => $error, 'email' => $email, 'csrf_token' => $token, 'field_errors' => $fieldErrors]);
+        $notice = $this->session->get('auth_notice');
+        $this->session->delete('auth_notice');
+        $this->app->render('auth/login', ['error' => $error, 'email' => $email, 'csrf_token' => $token, 'field_errors' => $fieldErrors,
+            'notice' => is_string($notice) ? $notice : '']);
     }
 
     /** @param array<string, string> $errors */

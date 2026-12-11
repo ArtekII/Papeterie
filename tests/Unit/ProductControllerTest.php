@@ -183,6 +183,14 @@ class ProductControllerTest extends TestCase
         self::assertSame(3, (int) $this->db->fetchField('SELECT COUNT(*) FROM products'));
     }
 
+    public function testSaveReturnsToTheFilteredListWithAGetRedirect(): void
+    {
+        $this->request([], $this->validInput() + ['return_to' => 'produits?category_id=1&sort=price&direction=asc&page=2']);
+        $this->controller()->store();
+        self::assertSame('/produits?category_id=1&sort=price&direction=asc&page=2', $this->redirectedTo);
+        self::assertSame(303, $this->response->status());
+    }
+
     public function testStoreValidInsertsAndRedirects(): void
     {
         $this->request([], $this->validInput());

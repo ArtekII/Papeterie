@@ -10,6 +10,7 @@ use App\Model\OrderLine;
 use App\Model\Product;
 use App\Model\User;
 use App\Utils\Config;
+use App\Utils\Navigation;
 use App\Utils\Permissions;
 use DomainException;
 use App\Utils\OrderCreator;
@@ -149,7 +150,7 @@ class OrderController
         }
         $this->session->set('order_created', $id);
         $this->app->response()->status(303);
-        $this->app->response()->header('Location', $this->config->baseUrl() . 'commandes/' . $id);
+        $this->app->response()->header('Location', $this->orderUrl($id));
     }
 
     /** @param string|int $id Route parameter */
@@ -196,7 +197,7 @@ class OrderController
         }
         $this->session->set('order_updated', $id);
         $this->app->response()->status(303);
-        $this->app->response()->header('Location', $this->config->baseUrl() . 'commandes/' . $id);
+        $this->app->response()->header('Location', $this->orderUrl($id));
     }
 
     private function editable(int $id): ?Order
@@ -254,7 +255,7 @@ class OrderController
         }
         $this->session->set('order_status_changed', $id);
         $this->app->response()->status(303);
-        $this->app->response()->header('Location', $this->config->baseUrl() . 'commandes/' . $id);
+        $this->app->response()->header('Location', $this->orderUrl($id));
     }
 
     /** @param string|int $id Route parameter */
@@ -353,6 +354,14 @@ class OrderController
         return array_map(static function ($record): array {
             return $record->toArray();
         }, $records);
+    }
+
+    private function orderUrl(int $id): string
+    {
+        $candidate = $this->app->request()->data['return_to'] ?? $this->session->get('navigation.commandes');
+        $path = Navigation::returnPath('commandes', $candidate);
+        $query = $path === 'commandes' ? '' : '?' . http_build_query(['return_to' => $path], '', '&', PHP_QUERY_RFC3986);
+        return $this->config->baseUrl() . 'commandes/' . $id . $query;
     }
 
     private function viewer(): ?User

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Papeterie{% endblock %}</title>
     <link rel="stylesheet" href="{{ base_url }}css/app.css">
+    <link rel="icon" type="image/svg+xml" href="{{ base_url }}images/logo.svg">
     {% block head %}{% endblock %}
 </head>
 {% set active = block('nav') is defined ? block('nav')|trim : '' %}
@@ -45,7 +46,9 @@
                     </form>
                 </div>
             </header>
-            <main>
+            <main id="main-content" data-return-path="{{ return_path|default('') }}">
+                {% include '_breadcrumbs.twig' with {'page_label': block('heading')|striptags|trim} %}
+                <p id="navigation-status" class="loading-status" role="status" hidden>Chargement en cours…</p>
                 {% block body %}{% endblock %}
             </main>
         </div>
@@ -57,5 +60,6 @@
     </main>
 {% endif %}
 <script src="{{ base_url }}js/forms.js" nonce="{{ csp_nonce }}" defer></script>
+<script src="{{ base_url }}js/navigation.js" nonce="{{ csp_nonce }}" defer></script>
 </body>
 </html>

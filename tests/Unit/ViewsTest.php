@@ -67,6 +67,18 @@ class ViewsTest extends TestCase
         }
     }
 
+    public function testBreadcrumbsAndCancelLinksKeepTheFilteredList(): void
+    {
+        $html = $this->twig->render('clients/form.twig', $this->context() + [
+            'client' => ['id' => 1, 'name' => 'Rasoa'], 'errors' => [], 'mode' => 'edit',
+            'return_path' => 'clients?q=Rasoa&sort=name&page=2', 'return_url' => '/clients?q=Rasoa&sort=name&page=2',
+        ]);
+        self::assertStringContainsString('aria-label="Fil d’Ariane"', $html);
+        self::assertStringContainsString('aria-current="page">Modifier le client', $html);
+        self::assertStringContainsString('href="/clients?q=Rasoa&amp;sort=name&amp;page=2">Annuler', $html);
+        self::assertStringContainsString('name="return_to" value="clients?q=Rasoa&amp;sort=name&amp;page=2"', $html);
+    }
+
     public function testActiveNavigationFollowsTheSection(): void
     {
         $expected = [

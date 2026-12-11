@@ -2,6 +2,7 @@
 {% block title %}Commande n° {{ order.id }} — Papeterie{% endblock %}
 {% block page_heading %}Commande n° {{ order.id }}{% endblock %}
 {% block order_content %}
+<a class="back-link" href="{{ return_url|default(base_url ~ 'commandes') }}">← Toutes les commandes</a>
 <p class="order-intro"><a href="{{ base_url }}commandes">← Toutes les commandes</a></p>
 {% if status_error and status_actions is empty %}<div class="order-alert error" role="alert">{{ status_error }}</div>{% endif %}
 {% if status_changed %}<div class="order-alert success" role="status">Statut mis à jour : {{ status_labels[order.status] }}.</div>{% endif %}
@@ -35,6 +36,7 @@
     {% for target in status_actions %}
         <form method="post" action="{{ base_url }}commandes/{{ order.id }}/statut">
             <input type="hidden" name="csrf_token" value="{{ form_csrf }}">
+            <input type="hidden" name="return_to" value="{{ return_path|default('commandes') }}">
             <input type="hidden" name="status" value="{{ target }}">
             <button class="button {{ target == 'cancelled' ? 'secondary' : 'primary' }}" type="submit"{% if status_error %} aria-describedby="status-error"{% endif %}>{{ target == 'validated' ? 'Valider la commande' : (target == 'delivered' ? 'Marquer comme livrée' : 'Annuler la commande') }}</button>
         </form>

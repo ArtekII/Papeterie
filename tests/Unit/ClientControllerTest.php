@@ -290,6 +290,14 @@ class ClientControllerTest extends TestCase
         }
     }
 
+    public function testSaveReturnsToTheFilteredListWithAGetRedirect(): void
+    {
+        $this->request([], ['name' => 'New client', 'return_to' => 'clients?q=Client&sort=name&direction=desc&page=2']);
+        $this->controller()->store();
+        self::assertSame('/clients?q=Client&sort=name&direction=desc&page=2', $this->redirectedTo);
+        self::assertSame(303, $this->response->status());
+    }
+
     public function testStoreValidInsertsWithTimestampsAndRedirects(): void
     {
         $this->request([], ['name' => ' Fanja Razafy ', 'email' => 'fanja@mail.mg', 'phone' => '', 'address' => 'Lot II A']);

@@ -1,0 +1,15 @@
+{% set sections = {'clients': ['clients', 'Clients'], 'products': ['produits', 'Produits'], 'orders': ['commandes', 'Commandes'], 'archives': ['archives', 'Archives'], 'profile': ['compte', 'Mon profil']} %}
+{% if sections[active] is defined %}
+    {% set section = sections[active] %}
+    <nav class="breadcrumbs" aria-label="Fil d’Ariane">
+        <ol>
+            <li><a href="{{ base_url }}">Tableau de bord</a></li>
+            {% if page_label != section[1] %}
+                <li><a href="{{ return_url|default(base_url ~ section[0]) }}">{{ section[1] }}</a></li>
+                <li aria-current="page">{{ page_label }}</li>
+            {% else %}
+                <li aria-current="page">{{ section[1] }}</li>
+            {% endif %}
+        </ol>
+    </nav>
+{% endif %}

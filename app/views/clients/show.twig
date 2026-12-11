@@ -3,7 +3,7 @@
 {% block nav %}clients{% endblock %}
 {% block heading %}{{ client.name }}{% endblock %}
 {% block body %}
-<a class="back-link" href="{{ base_url }}clients">← Tous les clients</a>
+<a class="back-link" href="{{ return_url|default(base_url ~ 'clients') }}">← Tous les clients</a>
 <section class="card">
     <dl class="details">
         <div><dt>Adresse e-mail</dt><dd>{{ client.email ?? 'Non renseignée' }}</dd></div>

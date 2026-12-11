@@ -433,6 +433,15 @@ class OrderControllerTest extends TestCase
         }
     }
 
+    public function testSavingAnOrderKeepsItsListContextOnTheDetailPage(): void
+    {
+        $this->request([], ['return_to' => 'commandes?status=draft&page=2',
+            'lines' => [['product_id' => '2', 'quantity' => '2']]]);
+        $this->controller(2)->update(1);
+        self::assertSame(303, $this->response->status());
+        self::assertSame('/commandes/1?return_to=commandes%3Fstatus%3Ddraft%26page%3D2', $this->response->getHeader('Location'));
+    }
+
     public function testCreateOffersActiveClientsAndProductsByName(): void
     {
         $this->controller(2)->create();

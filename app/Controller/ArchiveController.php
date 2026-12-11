@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Utils\ArchiveManager;
 use App\Utils\Config;
+use App\Utils\Navigation;
 use DomainException;
 use flight\Engine;
 use flight\Session;
@@ -96,9 +97,12 @@ class ArchiveController
         }
         $this->session->set('archive_notice', $permanent ? 'Élément supprimé définitivement.' : 'Élément archivé.');
         $this->app->response()->status(303);
-        $this->app->response()->header('Location', $this->config->baseUrl() . 'archives?' . http_build_query([
-            'type' => $type, 'etat' => $permanent ? 'archives' : 'actifs',
-        ]));
+        $candidate = $this->app->request()->data['return_to'] ?? $this->session->get('navigation.archives');
+        $path = Navigation::returnPath('archives', $candidate);
+        $query = [];
+        parse_str((string) parse_url($path, PHP_URL_QUERY), $query);
+        $query = ['type' => $type, 'etat' => $permanent ? 'archives' : 'actifs'] + $query;
+        $this->app->response()->header('Location', $this->config->baseUrl() . Navigation::listPath('archives', $query));
     }
 
     private function confirmation(string $type, string $rawId, bool $permanent, string $error = '', bool $confirmed = false): void

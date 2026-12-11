@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Model\Client;
 use App\Utils\FormValidation;
+use App\Utils\Navigation;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
@@ -379,6 +380,8 @@ class ClientController
     {
         $baseUrl = (string) $this->app->get('flight.base_url');
 
-        return rtrim($baseUrl, '/') . '/clients';
+        $path = Navigation::returnPath('clients', $this->app->request()->data->return_to ?? ($this->session !== null ? $this->session->get('navigation.clients') : null));
+        $this->app->response()->status(303);
+        return rtrim($baseUrl, '/') . '/' . $path;
     }
 }

@@ -93,6 +93,7 @@ When adding pages with third-party scripts, styles, or iframes, **update CSP del
 - Keep Composer dependencies updated; review advisories for `flightphp/*`, Twig, Tracy, etc.
 - **`app.debug` / Tracy** must be **off in production** (`APP_DEBUG=false` / non-development env). Debug bars and stack traces leak internals.
 - Do not enable Tracy “show bar” on public production hosts.
+- User-facing requests always use Tracy production error output, disable the debug bar and PHP error display, and log exceptions. Flight renders a generic 500 page with a plain-text fallback if rendering fails. Debug mode still controls Twig cache; technical diagnostics are available in `app/log`, never in page content. Return links accept only allowlisted local list paths and filters. Browser draft storage excludes passwords, hidden fields and CSRF tokens and is cleared on submission.
 
 ---
 

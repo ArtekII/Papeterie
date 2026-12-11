@@ -25,7 +25,7 @@
     </form>
     <p>{{ total }} élément(s)</p>
     {% if records is empty %}
-        <div class="empty-state"><p>Aucun élément dans cette liste.</p></div>
+        <div class="empty-state"><h2>Aucun élément dans cette liste</h2><p>Choisissez un autre type de données ou changez l’état affiché, puis cliquez sur « Afficher ».</p><a class="button secondary" href="{{ base_url }}archives">Réinitialiser les filtres</a></div>
     {% else %}
         <div class="table-scroll"><table class="table">
             <thead><tr><th scope="col">Élément</th>{% if archived %}<th scope="col">Archivé le</th>{% endif %}<th scope="col">Action</th></tr></thead>

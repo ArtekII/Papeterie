@@ -98,6 +98,7 @@
         <p class="order-hint">
             Les commandes enregistrées apparaîtront ici.
         </p>
+        {% if permissions['orders.create']|default(false) %}<p>Commencez par créer une commande avec un client et ses produits.</p><a class="button primary" href="{{ base_url }}commandes/nouvelle">Créer une commande</a>{% endif %}
     {% endif %}
 </div>
     {% else %}
