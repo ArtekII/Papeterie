@@ -170,6 +170,19 @@ class ProductControllerTest extends TestCase
         }
     }
 
+    public function testStoreEnforcesHtmlTextLengthsAndTheStockMaximum(): void
+    {
+        $this->request([], [
+            'name' => str_repeat('😀', 76), 'description' => str_repeat('😀', 501), 'stock' => '2147483648',
+        ] + $this->validInput());
+        $this->controller()->store();
+
+        self::assertSame(422, $this->response->status());
+        self::assertSame(['name', 'stock', 'description'], array_keys($this->rendered['errors']));
+        self::assertSame('2147483648', $this->rendered['product']['stock']);
+        self::assertSame(3, (int) $this->db->fetchField('SELECT COUNT(*) FROM products'));
+    }
+
     public function testStoreValidInsertsAndRedirects(): void
     {
         $this->request([], $this->validInput());

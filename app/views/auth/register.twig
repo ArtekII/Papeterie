@@ -1,6 +1,7 @@
 {% extends 'layout.twig' %}
 {% block title %}Inscription — Papeterie{% endblock %}
 {% block body %}
+{% set field_errors = field_errors|default({}) %}
 <div class="card">
     <h1>Créer un compte</h1>
     <p class="lead">Un compte vendeur permet de gérer les clients et de saisir des commandes.</p>
@@ -12,22 +13,26 @@
     {% endif %}
     <form method="post" action="{{ base_url }}inscription">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <div class="field">
+        <div class="field{{ field_errors.name is defined ? ' has-error' }}">
             <label for="name">Nom</label>
-            <input id="name" name="name" autocomplete="name" value="{{ name }}" maxlength="150" required>
+            <input id="name" name="name" autocomplete="name" value="{{ name }}" maxlength="150" required{% if field_errors.name is defined %} aria-invalid="true" aria-describedby="name-error"{% endif %}>
+            {% if field_errors.name is defined %}<p class="field-error" id="name-error">{{ field_errors.name }}</p>{% endif %}
         </div>
-        <div class="field">
+        <div class="field{{ field_errors.email is defined ? ' has-error' }}">
             <label for="email">Adresse e-mail</label>
-            <input id="email" name="email" type="email" autocomplete="email" value="{{ email }}" maxlength="254" required>
+            <input id="email" name="email" type="email" autocomplete="email" value="{{ email }}" maxlength="254" required{% if field_errors.email is defined %} aria-invalid="true" aria-describedby="email-error"{% endif %}>
+            {% if field_errors.email is defined %}<p class="field-error" id="email-error">{{ field_errors.email }}</p>{% endif %}
         </div>
-        <div class="field">
+        <div class="field{{ field_errors.password is defined ? ' has-error' }}">
             <label for="password">Mot de passe</label>
-            <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" aria-describedby="password-help" required>
-            <p id="password-help" class="hint">Entre 12 et 72 octets (un caractère accentué peut occuper plusieurs octets).</p>
+            <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" aria-describedby="password-help{{ field_errors.password is defined ? ' password-error' }}" required{% if field_errors.password is defined %} aria-invalid="true"{% endif %}>
+            {% if field_errors.password is defined %}<p class="field-error" id="password-error">{{ field_errors.password }}</p>{% endif %}
+            <p id="password-help" class="hint">Au moins 12 caractères, avec un maximum de 72 octets. Un caractère accentué peut occuper plusieurs octets.</p>
         </div>
-        <div class="field">
+        <div class="field{{ field_errors.password_confirmation is defined ? ' has-error' }}">
             <label for="password_confirmation">Confirmer le mot de passe</label>
-            <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
+            <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" maxlength="72" required{% if field_errors.password_confirmation is defined %} aria-invalid="true" aria-describedby="password-confirmation-error"{% endif %}>
+            {% if field_errors.password_confirmation is defined %}<p class="field-error" id="password-confirmation-error">{{ field_errors.password_confirmation }}</p>{% endif %}
         </div>
         <div class="form-actions"><button class="button primary" type="submit">Créer mon compte</button></div>
     </form>

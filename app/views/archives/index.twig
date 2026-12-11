@@ -1,0 +1,58 @@
+{% extends 'layout.twig' %}
+{% block title %}Archives — Papeterie{% endblock %}
+{% block nav %}archives{% endblock %}
+{% block heading %}Archivage et corbeille{% endblock %}
+{% block body %}
+<section class="card">
+    <h2>{{ archived ? 'Éléments archivés' : 'Éléments actifs' }}</h2>
+    <p>L’archivage retire un élément des listes habituelles tout en conservant son historique.</p>
+    {% if notice %}<div class="alert success" role="status">{{ notice }}</div>{% endif %}
+    <form method="get" action="{{ base_url }}archives" class="form">
+        <div class="field">
+            <label for="archive-type">Données</label>
+            <select id="archive-type" name="type">
+                {% for value, label in types %}<option value="{{ value }}"{% if entity_type == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="archive-state">Afficher</label>
+            <select id="archive-state" name="etat">
+                <option value="actifs"{% if not archived %} selected{% endif %}>Éléments actifs</option>
+                <option value="archives"{% if archived %} selected{% endif %}>Éléments archivés</option>
+            </select>
+        </div>
+        <button type="submit" class="button primary">Afficher</button>
+    </form>
+    <p>{{ total }} élément(s)</p>
+    {% if records is empty %}
+        <div class="empty-state"><p>Aucun élément dans cette liste.</p></div>
+    {% else %}
+        <div class="table-scroll"><table class="table">
+            <thead><tr><th scope="col">Élément</th>{% if archived %}<th scope="col">Archivé le</th>{% endif %}<th scope="col">Action</th></tr></thead>
+            <tbody>{% for record in records %}
+                <tr>
+                    <td>#{{ record.id }} — {{ record.label }}</td>
+                    {% if archived %}<td>{{ record.deleted_at|date('d/m/Y H:i') }}</td>{% endif %}
+                    <td>
+                        {% if not archived %}
+                            <a class="button secondary small" href="{{ base_url }}archives/{{ entity_type }}/{{ record.id }}/archiver">Archiver</a>
+                        {% elseif permissions['archives.purge']|default(false) %}
+                            <a class="button danger small" href="{{ base_url }}archives/{{ entity_type }}/{{ record.id }}/supprimer">Supprimer définitivement</a>
+                        {% else %}<span class="hint">Historique conservé</span>{% endif %}
+                    </td>
+                </tr>
+            {% endfor %}</tbody>
+        </table></div>
+        {% if total_pages > 1 %}
+        <nav class="pagination" aria-label="Pagination des archives">
+            <span>Page {{ page }} sur {{ total_pages }}</span>
+            {% set list_query = {'type': entity_type, 'etat': archived ? 'archives' : 'actifs'} %}
+            <div class="actions">
+                {% if page > 1 %}<a class="button secondary" rel="prev" href="{{ base_url }}archives?{{ list_query|merge({'page': page - 1})|url_encode }}">Précédent</a>{% endif %}
+                {% if page < total_pages %}<a class="button secondary" rel="next" href="{{ base_url }}archives?{{ list_query|merge({'page': page + 1})|url_encode }}">Suivant</a>{% endif %}
+            </div>
+        </nav>
+        {% endif %}
+    {% endif %}
+</section>
+{% endblock %}

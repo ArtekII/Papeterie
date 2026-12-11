@@ -262,6 +262,34 @@ class ClientControllerTest extends TestCase
         self::assertSame('Cet email est déjà utilisé par un autre client.', $this->rendered['errors']['email']);
     }
 
+    public function testStoreEnforcesHtmlLengthsForSupplementaryUnicodeCharacters(): void
+    {
+        $this->request([], ['name' => str_repeat('😀', 76), 'email' => '', 'phone' => str_repeat('😀', 16), 'address' => str_repeat('😀', 128)]);
+        $this->controller()->store();
+
+        self::assertSame(422, $this->response->status());
+        self::assertSame(['name', 'phone', 'address'], array_keys($this->rendered['errors']));
+        self::assertSame(str_repeat('😀', 16), $this->rendered['client']['phone']);
+        self::assertSame(3, (int) $this->db->fetchField('SELECT COUNT(*) FROM clients'));
+    }
+
+    public function testArchivedClientEmailsProduceFieldErrorsInsteadOfDatabaseErrors(): void
+    {
+        foreach (['store', 'update'] as $action) {
+            $this->request([], ['name' => 'New name', 'email' => 'old@mail.mg', 'phone' => '', 'address' => '']);
+            if ($action === 'store') {
+                $this->controller()->store();
+            } else {
+                $this->controller()->update('1');
+            }
+            self::assertSame(422, $this->response->status());
+            self::assertSame(['email' => 'Cet email est déjà utilisé par un autre client.'], $this->rendered['errors']);
+            self::assertSame('old@mail.mg', $this->rendered['client']['email']);
+            self::assertSame('Rasoa Voahangy', $this->row(1)['name']);
+            self::assertSame(3, (int) $this->db->fetchField('SELECT COUNT(*) FROM clients'));
+        }
+    }
+
     public function testStoreValidInsertsWithTimestampsAndRedirects(): void
     {
         $this->request([], ['name' => ' Fanja Razafy ', 'email' => 'fanja@mail.mg', 'phone' => '', 'address' => 'Lot II A']);

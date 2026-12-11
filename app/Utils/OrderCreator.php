@@ -83,13 +83,13 @@ class OrderCreator
                 $client = new Client($this->db);
                 $id = filter_var($clientId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
                 if ($id === false || !$client->find($id)->isHydrated() || $client->deleted_at !== null) {
-                    $errors[] = 'Sélectionnez un client existant et actif.';
+                    $errors['client_id'] = 'Sélectionnez un client existant et actif.';
                 } else {
                     $order->client_id = (int) $client->id;
                 }
             }
             if (count($rows) < 1 || count($rows) > 100) {
-                $errors[] = 'La commande doit contenir entre 1 et 100 lignes.';
+                $errors['lines'] = 'La commande doit contenir entre 1 et 100 lignes.';
             }
             $lines = [];
             $seen = [];
@@ -100,35 +100,35 @@ class OrderCreator
                 $quantity = filter_var($row['quantity'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000000]]);
                 $product = new Product($this->db);
                 if ($productId === false || !$product->find($productId)->isHydrated() || ($product->deleted_at !== null && !isset($existing[$productId]))) {
-                    $errors[] = "Ligne {$number} : sélectionnez un produit actif.";
+                    $errors["lines.{$index}.product_id"] = "Ligne {$number} : sélectionnez un produit actif.";
                     continue;
                 }
                 if ($quantity === false) {
-                    $errors[] = "Ligne {$number} : la quantité doit être un entier entre 1 et 1 000 000.";
+                    $errors["lines.{$index}.quantity"] = "Ligne {$number} : la quantité doit être un entier entre 1 et 1 000 000.";
                     continue;
                 }
                 if (isset($seen[$productId])) {
-                    $errors[] = "Ligne {$number} : ce produit figure déjà dans la commande. Regroupez les quantités.";
+                    $errors["lines.{$index}.product_id"] = "Ligne {$number} : ce produit figure déjà dans la commande. Regroupez les quantités.";
                     continue;
                 }
                 $seen[$productId] = true;
                 // Calculate in hundredths; never accept a price or total from the browser.
                 $price = isset($existing[$productId]) ? (string) $existing[$productId]->unit_price : (string) $product->price;
                 if (!preg_match('/^([0-9]{1,10})(?:\.([0-9]{1,2}))?$/D', $price, $matches)) {
-                    $errors[] = "Ligne {$number} : le prix enregistré pour ce produit est invalide.";
+                    $errors["lines.{$index}.product_id"] = "Ligne {$number} : le prix enregistré pour ce produit est invalide.";
                     continue;
                 }
                 $unit = (int) $matches[1] * 100 + (int) str_pad($matches[2] ?? '', 2, '0');
                 $amount = $unit * $quantity;
                 if ($amount > 999999999999 || $total + $amount > 999999999999) {
-                    $errors[] = 'Le montant maximal de la commande est dépassé.';
+                    $errors["lines.{$index}.quantity"] = 'Le montant maximal de la commande est dépassé.';
                     continue;
                 }
                 $total += $amount;
                 $lines[] = ['product_id' => $productId, 'quantity' => $quantity, 'unit' => $unit, 'amount' => $amount];
             }
             if ($errors !== []) {
-                throw new OrderValidationException($errors);
+                throw new OrderValidationException(array_values($errors), $errors);
             }
             $order->total = self::decimal($total);
             $order->updated_at = date('Y-m-d H:i:s');

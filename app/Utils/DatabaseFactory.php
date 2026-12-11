@@ -48,12 +48,16 @@ final class DatabaseFactory
             PDO::ATTR_EMULATE_PREPARES => false,
         ];
 
-        return new SimplePdo(
+        $db = new SimplePdo(
             $dsn,
             $user !== null && $user !== '' ? (string) $user : null,
             $password !== null ? (string) $password : null,
             $options
         );
+        if ($driver === 'sqlite') {
+            $db->exec('PRAGMA foreign_keys = ON');
+        }
+        return $db;
     }
 
     private static function buildDsn(Config $config, string $driver): string

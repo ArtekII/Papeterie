@@ -117,10 +117,10 @@ public function activePage(
         return $clients;
     }
 
-    /** True when another active client already uses this e-mail address. */
+    /** Include archived clients: the database keeps their unique email addresses. */
     public function emailTaken(string $email, int $exceptId = 0): bool
     {
-        return $this->eq('email', $email)->isNull('deleted_at')->ne('id', $exceptId)->exists();
+        return $this->eq('email', $email)->ne('id', $exceptId)->exists();
     }
 
     /** Soft delete: the row stays so past orders keep their client. */

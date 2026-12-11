@@ -46,7 +46,7 @@
 
         <div class="field{{ errors.stock is defined ? ' has-error' }}">
             <label for="stock">Stock <span class="required" aria-hidden="true">*</span></label>
-            <input id="stock" name="stock" type="number" step="1" min="0" value="{{ product.stock ?? '' }}" required{% if errors.stock is defined %} aria-invalid="true" aria-describedby="stock-error"{% endif %}>
+            <input id="stock" name="stock" type="number" step="1" min="0" max="2147483647" value="{{ product.stock ?? '' }}" required{% if errors.stock is defined %} aria-invalid="true" aria-describedby="stock-error"{% endif %}>
             {% if errors.stock is defined %}<p class="field-error" id="stock-error">{{ errors.stock }}</p>{% endif %}
         </div>
 

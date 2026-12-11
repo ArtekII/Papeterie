@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Model\Category;
 use App\Model\Product;
+use App\Utils\FormValidation;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
@@ -315,7 +316,7 @@ class ProductController
 
         if ($product['name'] === '') {
             $errors['name'] = 'Le nom est obligatoire.';
-        } elseif (mb_strlen($product['name']) > 150) {
+        } elseif (FormValidation::length($product['name']) > 150) {
             $errors['name'] = 'Le nom est trop long (150 caractères max.).';
         }
 
@@ -345,7 +346,7 @@ class ProductController
             $errors['stock'] = 'Le stock ne peut pas être négatif.';
         }
 
-        if ($product['description'] !== null && mb_strlen($product['description']) > 1000) {
+        if ($product['description'] !== null && FormValidation::length($product['description']) > 1000) {
             $errors['description'] = 'La description est trop longue (1000 caractères max.).';
         }
 

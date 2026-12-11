@@ -116,6 +116,7 @@ code { background: var(--head); padding: 2px 6px; border-radius: 4px; font-size:
     border: 1px solid var(--muted); border-radius: 5px;
 }
 .field textarea { min-height: 90px; resize: vertical; }
+.field input[type="checkbox"] { width: auto; min-height: 0; margin-right: 8px; }
 .field .hint { margin: 6px 0 0; }
 .field .field-error { margin: 6px 0 0; color: var(--danger); font-size: 13px; }
 .field.has-error input, .field.has-error select, .field.has-error textarea { border: 2px solid var(--danger); }

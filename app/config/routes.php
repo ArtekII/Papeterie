@@ -14,6 +14,7 @@ use App\Controller\OrderController;
 use App\Controller\HomeController;
 use App\Controller\ProductController;
 use App\Controller\AuthController;
+use App\Controller\ArchiveController;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
 use App\Middleware\PermissionMiddleware;
@@ -28,6 +29,11 @@ $router->group('', function (Router $router) use ($guard) {
     $router->post('/connexion', [AuthController::class, 'login'])->addMiddleware($guard->requiring('auth.login'));
     $router->group('', function (Router $router) use ($guard) {
         $router->get('/compte', [AuthController::class, 'account']);
+        $router->get('/archives', [ArchiveController::class, 'index'])->addMiddleware($guard->requiring('archives.view'));
+        $router->get('/archives/@type/@id:[0-9]+/archiver', [ArchiveController::class, 'confirmArchive'])->addMiddleware($guard->requiring('archives.view'));
+        $router->post('/archives/@type/@id:[0-9]+/archiver', [ArchiveController::class, 'archive'])->addMiddleware($guard->requiring('archives.view'));
+        $router->get('/archives/@type/@id:[0-9]+/supprimer', [ArchiveController::class, 'confirmPurge'])->addMiddleware($guard->requiring('archives.purge'));
+        $router->post('/archives/@type/@id:[0-9]+/supprimer', [ArchiveController::class, 'purge'])->addMiddleware($guard->requiring('archives.purge'));
         $router->post('/deconnexion', [AuthController::class, 'logout'])->addMiddleware($guard->requiring('auth.logout'));
 
         $router->get('/commandes', [OrderController::class, 'index'])->addMiddleware($guard->requiring('orders.view'));

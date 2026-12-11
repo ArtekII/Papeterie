@@ -141,7 +141,7 @@ class OrderController
             $id = $this->creator->create($userId, $clientId, $rows);
         } catch (OrderValidationException $exception) {
             $this->app->response()->status(422);
-            $this->form($clientId, $rows, $exception->errors());
+            $this->form($clientId, $rows, $exception->errors(), null, $exception->fieldErrors());
             return;
         } catch (DomainException $exception) {
             $this->app->halt(403, 'Accès interdit.');
@@ -188,7 +188,7 @@ class OrderController
             $this->creator->update((int) $this->session->get('user_id'), $id, $rows);
         } catch (OrderValidationException $exception) {
             $this->app->response()->status(422);
-            $this->form((string) $order->client_id, $rows, $exception->errors(), $order);
+            $this->form((string) $order->client_id, $rows, $exception->errors(), $order, $exception->fieldErrors());
             return;
         } catch (DomainException $exception) {
             $this->app->halt($exception->getCode(), $exception->getMessage());
@@ -307,8 +307,9 @@ class OrderController
 
     /** @param list<array{product_id:string,quantity:string}> $rows
      * @param list<string> $errors
+     * @param array<string, string> $fieldErrors
      */
-    private function form(string $clientId, array $rows, array $errors = [], ?Order $order = null): void
+    private function form(string $clientId, array $rows, array $errors = [], ?Order $order = null, array $fieldErrors = []): void
     {
         $products = (new Product($this->db))->activeList();
         $snapshots = [];
@@ -336,6 +337,7 @@ class OrderController
             'client_name' => $client !== null ? $client->name : 'Client indisponible',
             'price_snapshots' => $snapshots,
             'client_id' => $clientId, 'lines' => $rows !== [] ? $rows : [['product_id' => '', 'quantity' => '1']], 'errors' => $errors,
+            'field_errors' => $fieldErrors,
         ]);
     }
 

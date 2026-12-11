@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Model\User;
 use App\Utils\Config;
+use App\Utils\FormValidation;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
@@ -39,33 +40,33 @@ class AuthController
     public function register(): void
     {
         $data = $this->app->request()->data;
+        $name = is_string($data['name']) ? trim($data['name']) : '';
+        $email = is_string($data['email']) ? strtolower(trim($data['email'])) : '';
         $token = $data['csrf_token'];
         $expected = $this->session->get('registration_csrf');
         if (!is_string($token) || !is_string($expected) || !hash_equals($expected, $token)) {
             $this->app->response()->status(403);
-            $this->form(['Le formulaire a expiré. Veuillez réessayer.']);
+            $this->form(['form' => 'Le formulaire a expiré. Veuillez réessayer.'], $name, $email);
             return;
         }
 
-        $name = is_string($data['name']) ? trim($data['name']) : '';
-        $email = is_string($data['email']) ? strtolower(trim($data['email'])) : '';
         $password = is_string($data['password']) ? $data['password'] : '';
         $confirmation = is_string($data['password_confirmation']) ? $data['password_confirmation'] : '';
         $errors = [];
-        if ($name === '' || strlen($name) > 150) {
-            $errors[] = 'Le nom est obligatoire et doit contenir au maximum 150 octets.';
+        if ($name === '' || FormValidation::length($name) > 150) {
+            $errors['name'] = 'Le nom est obligatoire et doit contenir au maximum 150 caractères.';
         }
         if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            $errors[] = 'Veuillez saisir une adresse email valide.';
+            $errors['email'] = 'Veuillez saisir une adresse email valide.';
         }
-        if (strlen($password) < 12 || strlen($password) > 72 || strpos($password, "\0") !== false) {
-            $errors[] = 'Le mot de passe doit contenir entre 12 et 72 octets, sans caractère nul.';
+        if (FormValidation::length($password) < 12 || strlen($password) > 72 || strpos($password, "\0") !== false) {
+            $errors['password'] = 'Le mot de passe doit contenir au moins 12 caractères et au maximum 72 octets, sans caractère nul.';
         }
-        if ($password !== $confirmation) {
-            $errors[] = 'Les mots de passe ne correspondent pas.';
+        if ($confirmation === '' || $password !== $confirmation) {
+            $errors['password_confirmation'] = 'Les mots de passe ne correspondent pas.';
         }
         if ($errors === [] && (new User($this->db))->emailExists($email)) {
-            $errors[] = 'Cette adresse email est déjà utilisée.';
+            $errors['email'] = 'Cette adresse email est déjà utilisée.';
         }
         if ($errors !== []) {
             $this->app->response()->status(422);
@@ -87,7 +88,7 @@ class AuthController
                 throw $exception;
             }
             $this->app->response()->status(422);
-            $this->form(['Cette adresse email est déjà utilisée.'], $name, $email);
+            $this->form(['email' => 'Cette adresse email est déjà utilisée.'], $name, $email);
             return;
         }
         $this->session->delete('registration_csrf');
@@ -113,17 +114,23 @@ class AuthController
     public function login(): void
     {
         $data = $this->app->request()->data;
+        $email = is_string($data['email']) ? strtolower(trim($data['email'])) : '';
         if (!$this->validAuthToken($data['csrf_token'])) {
             $this->app->response()->status(403);
-            $this->loginForm('Le formulaire a expiré. Veuillez réessayer.');
+            $this->loginForm('Le formulaire a expiré. Veuillez réessayer.', $email);
             return;
         }
-        $email = is_string($data['email']) ? strtolower(trim($data['email'])) : '';
         $password = is_string($data['password']) ? $data['password'] : '';
-        if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false
-            || $password === '' || strlen($password) > 72 || strpos($password, "\0") !== false) {
+        $fieldErrors = [];
+        if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $fieldErrors['email'] = 'Veuillez saisir une adresse email valide.';
+        }
+        if ($password === '' || strlen($password) > 72 || strpos($password, "\0") !== false) {
+            $fieldErrors['password'] = 'Le mot de passe est obligatoire, limité à 72 octets et sans caractère nul.';
+        }
+        if ($fieldErrors !== []) {
             $this->app->response()->status(422);
-            $this->loginForm('Adresse e-mail ou mot de passe incorrect. Vérifiez vos informations et réessayez.', $email);
+            $this->loginForm('Adresse e-mail ou mot de passe incorrect. Vérifiez vos informations et réessayez.', $email, $fieldErrors);
             return;
         }
         $user = (new User($this->db))->activeByEmail($email);
@@ -132,7 +139,8 @@ class AuthController
         $valid = password_verify($password, $hash);
         if (!$valid || $user === null) {
             $this->app->response()->status(422);
-            $this->loginForm('Adresse e-mail ou mot de passe incorrect. Vérifiez vos informations et réessayez.', $email);
+            $message = 'Adresse e-mail ou mot de passe incorrect. Vérifiez vos informations et réessayez.';
+            $this->loginForm($message, $email, ['email' => $message, 'password' => $message]);
             return;
         }
         if (password_needs_rehash($user->password_hash, PASSWORD_DEFAULT)) {
@@ -183,7 +191,8 @@ class AuthController
         return is_string($token) && is_string($expected) && hash_equals($expected, $token);
     }
 
-    private function loginForm(string $error = '', string $email = ''): void
+    /** @param array<string, string> $fieldErrors */
+    private function loginForm(string $error = '', string $email = '', array $fieldErrors = []): void
     {
         $token = $this->session->get('auth_csrf');
         if (!is_string($token)) {
@@ -191,10 +200,10 @@ class AuthController
             $this->session->set('auth_csrf', $token);
         }
         $this->app->response()->header('Cache-Control', 'no-store');
-        $this->app->render('auth/login', ['error' => $error, 'email' => $email, 'csrf_token' => $token]);
+        $this->app->render('auth/login', ['error' => $error, 'email' => $email, 'csrf_token' => $token, 'field_errors' => $fieldErrors]);
     }
 
-    /** @param list<string> $errors */
+    /** @param array<string, string> $errors */
     private function form(array $errors = [], string $name = '', string $email = ''): void
     {
         $token = $this->session->get('registration_csrf');
@@ -203,7 +212,8 @@ class AuthController
             $this->session->set('registration_csrf', $token);
         }
         $this->app->render('auth/register', [
-            'errors' => $errors, 'name' => $name, 'email' => $email, 'csrf_token' => $token,
+            'errors' => array_values($errors), 'field_errors' => $errors,
+            'name' => $name, 'email' => $email, 'csrf_token' => $token,
         ]);
     }
 }

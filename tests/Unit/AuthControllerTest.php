@@ -123,6 +123,83 @@ class AuthControllerTest extends TestCase
         self::assertSame(0, $this->userCount());
     }
 
+    public function testRegistrationAssociatesEachValidationErrorWithItsField(): void
+    {
+        $this->submit(['name' => '', 'email' => 'invalid', 'password' => 'short', 'password_confirmation' => 'different']);
+
+        self::assertSame(422, $this->response->status());
+        self::assertSame(['name', 'email', 'password', 'password_confirmation'], array_keys($this->rendered['field_errors']));
+        self::assertSame(array_values($this->rendered['field_errors']), $this->rendered['errors']);
+        self::assertSame('invalid', $this->rendered['email']);
+        self::assertArrayNotHasKey('password', $this->rendered);
+        self::assertArrayNotHasKey('password_confirmation', $this->rendered);
+        self::assertSame(0, $this->userCount());
+    }
+
+    /** @dataProvider registrationPasswords */
+    public function testRegistrationMatchesHtmlMinimumAndEnforcesTheByteMaximum(string $password, bool $valid): void
+    {
+        $this->submit(['password' => $password, 'password_confirmation' => $password]);
+
+        self::assertSame($valid ? 303 : 422, $this->response->status());
+        self::assertSame($valid ? 1 : 0, $this->userCount());
+        if (!$valid) {
+            self::assertArrayHasKey('password', $this->rendered['field_errors']);
+        }
+    }
+
+    /** @return array<string, array{string, bool}> */
+    public static function registrationPasswords(): array
+    {
+        return [
+            'short accented password despite 12 bytes' => [str_repeat('é', 6), false],
+            'accented minimum' => [str_repeat('é', 12), true],
+            'exactly 72 bytes' => [str_repeat('é', 36), true],
+            'more than 72 bytes' => [str_repeat('é', 37), false],
+            'ASCII below minimum' => [str_repeat('a', 11), false],
+            'ASCII byte maximum' => [str_repeat('a', 72), true],
+            'ASCII above maximum' => [str_repeat('a', 73), false],
+            'emoji below HTML minimum' => [str_repeat('😀', 3), false],
+            'emoji at HTML minimum' => [str_repeat('😀', 6), true],
+        ];
+    }
+
+    public function testRegistrationRequiresConfirmationEvenWhenBothPasswordsAreEmpty(): void
+    {
+        $this->submit(['password' => '', 'password_confirmation' => '']);
+        self::assertSame(422, $this->response->status());
+        self::assertSame(['password', 'password_confirmation'], array_keys($this->rendered['field_errors']));
+        self::assertSame(0, $this->userCount());
+    }
+
+    public function testRegistrationAllowsAnAccentedNameWithinTheHtmlLimit(): void
+    {
+        $name = str_repeat('é', 150);
+        $this->submit(['name' => $name]);
+        self::assertSame(303, $this->response->status());
+        self::assertSame($name, $this->db->fetchField('SELECT name FROM users'));
+    }
+
+    public function testRegistrationRejectsNamesAboveTheHtmlLimitAndKeepsInput(): void
+    {
+        $name = str_repeat('😀', 76);
+        $this->submit(['name' => $name]);
+        self::assertSame(422, $this->response->status());
+        self::assertArrayHasKey('name', $this->rendered['field_errors']);
+        self::assertSame($name, $this->rendered['name']);
+        self::assertSame(0, $this->userCount());
+    }
+
+    public function testExpiredRegistrationKeepsOnlyTheNonSecretInput(): void
+    {
+        $this->submit(['csrf_token' => 'invalid']);
+        self::assertSame(403, $this->response->status());
+        self::assertSame('Alice', $this->rendered['name']);
+        self::assertSame('alice@example.com', $this->rendered['email']);
+        self::assertSame(['form'], array_keys($this->rendered['field_errors']));
+        self::assertArrayNotHasKey('password', $this->rendered);
+    }
+
     public function testDuplicateEmailIsRejected(): void
     {
         $this->submit();
@@ -130,6 +207,7 @@ class AuthControllerTest extends TestCase
         $this->submit();
         self::assertSame(422, $this->response->status());
         self::assertSame(['Cette adresse email est déjà utilisée.'], $this->rendered['errors']);
+        self::assertSame(['email' => 'Cette adresse email est déjà utilisée.'], $this->rendered['field_errors']);
         self::assertSame(1, $this->userCount());
     }
 
@@ -189,8 +267,10 @@ class AuthControllerTest extends TestCase
         $this->login(['password' => 'wrong-password']);
         $error = $this->rendered['error'];
         self::assertSame(422, $this->response->status());
+        self::assertSame(['email' => $error, 'password' => $error], $this->rendered['field_errors']);
         $this->login(['email' => 'unknown@example.com']);
         self::assertSame($error, $this->rendered['error']);
+        self::assertSame(['email' => $error, 'password' => $error], $this->rendered['field_errors']);
         $this->db->exec("UPDATE users SET deleted_at = '2026-12-08'");
         $this->login();
         self::assertSame($error, $this->rendered['error']);
@@ -202,8 +282,11 @@ class AuthControllerTest extends TestCase
         $this->seedUser();
         $this->login(['csrf_token' => []]);
         self::assertSame(403, $this->response->status());
+        self::assertSame('alice@example.com', $this->rendered['email']);
+        self::assertSame([], $this->rendered['field_errors']);
         $this->login(['email' => [], 'password' => []]);
         self::assertSame(422, $this->response->status());
+        self::assertSame(['email', 'password'], array_keys($this->rendered['field_errors']));
         self::assertNull($this->session->get('user_id'));
     }
 

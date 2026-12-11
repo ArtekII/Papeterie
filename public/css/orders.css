@@ -3,6 +3,7 @@
 .order-panel { padding: 28px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius); margin-bottom: 20px; }
 .order-panel h2 { margin: 0 0 18px; }
 .order-info-grid { display: grid; grid-template-columns: minmax(200px, 1fr) 1fr; gap: 36px; }
+.order-line .field { margin-bottom: 0; }
 .order-panel label, .field-label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
 .order-panel select, .order-panel input { width: 100%; min-height: 40px; background: #fff; color: var(--ink); padding: 8px 12px; border: 1px solid var(--muted); border-radius: 5px; font: inherit; }
 .order-panel select:focus, .order-panel input:focus { outline: 3px solid var(--focus); outline-offset: 2px; }

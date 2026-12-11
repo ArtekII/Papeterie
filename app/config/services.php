@@ -19,6 +19,7 @@ use App\Utils\DatabaseFactory;
 use App\Utils\Permissions;
 use App\Utils\OrderCreator;
 use App\Utils\OrderWorkflow;
+use App\Utils\ArchiveManager;
 use App\Model\User;
 use Dice\Dice;
 use flight\database\SimplePdo;
@@ -171,6 +172,7 @@ $container = $container->addRule(Session::class, ['shared' => true]);
 $container = $container->addRule(Permissions::class, ['shared' => true]);
 $container = $container->addRule(OrderCreator::class, ['shared' => true]);
 $container = $container->addRule(OrderWorkflow::class, ['shared' => true]);
+$container = $container->addRule(ArchiveManager::class, ['shared' => true]);
 if ($db instanceof SimplePdo) {
     $container = $container->addRule(SimplePdo::class, ['shared' => true]);
 }
