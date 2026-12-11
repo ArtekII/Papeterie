@@ -1,5 +1,5 @@
 {% extends 'layout.twig' %}
-{% block title %}Accueil — Papeterie{% endblock %}
+{% block title %}Tableau de bord — Papeterie{% endblock %}
 {% block nav %}dashboard{% endblock %}
 {% block heading %}Tableau de bord{% endblock %}
 {% block head %}
@@ -19,7 +19,10 @@
     {% set user = current_user|default(null) %}
     <section class="card">
         <h2>Bonjour{{ user ? ' ' ~ user.name }}</h2>
-        <p class="lead">Que souhaitez-vous faire ?</p>
+        {% if verification_required|default(false) %}
+            <p class="lead">Confirmez votre adresse e-mail pour accéder aux fonctions de la papeterie.</p>
+            <a class="button primary" href="{{ base_url }}email/verification">Vérifier mon adresse</a>
+        {% else %}<p class="lead">Que souhaitez-vous faire ?</p>{% endif %}
         <div class="actions">
             {% if permissions['orders.create']|default(false) %}<a class="button primary" href="{{ base_url }}commandes/nouvelle">Nouvelle commande</a>{% endif %}
             {% if permissions['orders.view']|default(false) %}<a class="button secondary" href="{{ base_url }}commandes">Voir les commandes</a>{% endif %}
@@ -32,11 +35,12 @@
         <section class="order-panel">
             <div class="section-heading">
                 <div>
-                    <h2>Indicateurs</h2>
+                    <h2>Activité des commandes</h2>
                     <p class="order-hint">{{ period_label }} · {{ period_from|date('d/m/Y') }} au {{ period_to|date('d/m/Y') }}</p>
                 </div>
-                <a class="button secondary" href="{{ base_url }}commandes">Toutes les commandes</a>
+                <a class="button secondary" href="{{ base_url }}{{ orders_path }}">Voir toutes les commandes de la période</a>
             </div>
+            {% if period_error %}<div class="alert error" role="alert">{{ period_error }}</div>{% endif %}
             <form class="dashboard-filters" method="get" action="{{ base_url }}">
                 <div class="field">
                     <label for="period">Période</label>
@@ -50,16 +54,18 @@
                 </div>
                 <div class="field">
                     <label for="from">Du</label>
-                    <input id="from" type="date" name="from" value="{{ period_from }}">
+                    <input id="from" type="date" name="date_from" value="{{ period_from }}">
                 </div>
                 <div class="field">
                     <label for="to">Au</label>
-                    <input id="to" type="date" name="to" value="{{ period_to }}">
+                    <input id="to" type="date" name="date_to" value="{{ period_to }}">
                 </div>
                 <div class="dashboard-filters-actions">
                     <button class="button secondary" type="submit">Appliquer</button>
                 </div>
             </form>
+            <p class="order-hint">Pour saisir vos dates, choisissez « Personnalisée » (366 jours maximum).</p>
+            {% if can_view_indicators %}
             <div class="dashboard-metrics">
                 <div class="dashboard-metric">
                     <p class="dashboard-metric-label">Commandes</p>
@@ -77,7 +83,9 @@
                     <p class="order-hint">Brouillons et validées (global)</p>
                 </div>
             </div>
+            {% endif %}
 
+            {% if can_view_charts %}
             <div class="dashboard-charts">
                 <div class="dashboard-chart">
                     <div class="section-heading">
@@ -86,15 +94,15 @@
                             <p class="order-hint">Somme journalière (validées/livrées)</p>
                         </div>
                     </div>
-                    <div class="dashboard-bars" role="img" aria-label="Évolution du chiffre d'affaires par jour">
+                    <div class="dashboard-bars" role="list" aria-label="Évolution du chiffre d'affaires par jour">
                         {% for point in chart_points %}
                             {% set height = chart_max_revenue > 0 ? ((point.revenue / chart_max_revenue) * 120) : 0 %}
                             {% set bar_height = height > 0 ? max(3, height) : 2 %}
-                            <div class="dashboard-bar-col">
+                            <div class="dashboard-bar-col" role="listitem" aria-label="{{ point.day|date('d/m/Y') }} : {{ point.revenue|number_format(2, ',', ' ') }} Ar">
                                 <div class="dashboard-bar-value">{{ point.revenue|number_format(0, ',', ' ') }}</div>
-                                <div class="dashboard-bar-track">
-                                    <div class="dashboard-bar dashboard-bar-revenue{% if point.revenue <= 0 %} is-empty{% endif %}" style="height: {{ bar_height|round(0, 'ceil') }}px" title="{{ point.label }} : {{ point.revenue|number_format(2, ',', ' ') }} Ar"></div>
-                                </div>
+                                <svg class="dashboard-bar-track" viewBox="0 0 32 124" aria-hidden="true" focusable="false">
+                                    <rect class="dashboard-bar dashboard-bar-revenue{% if point.revenue <= 0 %} is-empty{% endif %}" x="2" y="{{ 124 - bar_height|round(0, 'ceil') }}" width="28" height="{{ bar_height|round(0, 'ceil') }}" rx="3" />
+                                </svg>
                                 <div class="dashboard-bar-label">{{ point.label }}</div>
                             </div>
                         {% endfor %}
@@ -107,21 +115,24 @@
                             <p class="order-hint">Nombre de commandes par jour (non supprimées)</p>
                         </div>
                     </div>
-                    <div class="dashboard-bars" role="img" aria-label="Évolution du nombre de commandes par jour">
+                    <div class="dashboard-bars" role="list" aria-label="Évolution du nombre de commandes par jour">
                         {% for point in chart_points %}
                             {% set height = chart_max_orders > 0 ? ((point.orders_count / chart_max_orders) * 120) : 0 %}
                             {% set bar_height = height > 0 ? max(3, height) : 2 %}
-                            <div class="dashboard-bar-col">
+                            <div class="dashboard-bar-col" role="listitem" aria-label="{{ point.day|date('d/m/Y') }} : {{ point.orders_count }} commande(s)">
                                 <div class="dashboard-bar-value">{{ point.orders_count }}</div>
-                                <div class="dashboard-bar-track">
-                                    <div class="dashboard-bar dashboard-bar-orders{% if point.orders_count == 0 %} is-empty{% endif %}" style="height: {{ bar_height|round(0, 'ceil') }}px" title="{{ point.label }} : {{ point.orders_count }} commande(s)"></div>
-                                </div>
+                                <svg class="dashboard-bar-track" viewBox="0 0 32 124" aria-hidden="true" focusable="false">
+                                    <rect class="dashboard-bar dashboard-bar-orders{% if point.orders_count == 0 %} is-empty{% endif %}" x="2" y="{{ 124 - bar_height|round(0, 'ceil') }}" width="28" height="{{ bar_height|round(0, 'ceil') }}" rx="3" />
+                                </svg>
                                 <div class="dashboard-bar-label">{{ point.label }}</div>
                             </div>
                         {% endfor %}
                     </div>
                 </div>
             </div>
+            {% endif %}
+            <h2>Commandes récentes</h2>
+            <p class="order-hint">{{ dashboard_orders|length }} sur {{ dashboard_orders_count }} commande(s) de la période. Les 10 plus récentes sont affichées.</p>
             {% if dashboard_orders is empty %}
                 <div class="order-empty">
                     <h3>Aucune commande sur cette période</h3>
@@ -133,26 +144,19 @@
                         <thead><tr><th scope="col">Commande</th><th scope="col">Date</th><th scope="col">Client</th><th scope="col">Créée par</th><th scope="col">Statut</th><th scope="col">Lignes</th><th scope="col">Total</th><th scope="col">Action</th></tr></thead>
                         <tbody>{% for order in dashboard_orders %}
                             <tr>
-                                <td><a href="{{ base_url }}commandes/{{ order.id }}">N° {{ order.id }}</a></td>
+                                <td><a href="{{ base_url }}commandes/{{ order.id }}?return_to={{ orders_path|url_encode }}">N° {{ order.id }}</a></td>
                                 <td>{{ order.ordered_at|date('d/m/Y H:i') }}</td>
                                 <td>{{ order.client_name ?? 'Client indisponible' }}</td>
                                 <td>{{ order.author_name ?? 'Utilisateur indisponible' }}</td>
                                 <td><span class="draft-badge">{{ status_labels[order.status]|default(order.status) }}</span></td>
                                 <td>{{ order.line_count }}</td>
                                 <td class="order-amount">{{ order.total|number_format(2, ',', ' ') }} Ar</td>
-                                <td><a href="{{ base_url }}commandes/{{ order.id }}" aria-label="Voir la commande n° {{ order.id }}">Voir le détail</a></td>
+                                <td><a href="{{ base_url }}commandes/{{ order.id }}?return_to={{ orders_path|url_encode }}" aria-label="Voir la commande n° {{ order.id }}">Voir le détail</a></td>
                             </tr>
                         {% endfor %}</tbody>
-                        <tfoot>
-                            <tr>
-                                <th scope="row" colspan="6">Total liste ({{ dashboard_orders_count }} commande(s))</th>
-                                <td class="order-amount">{{ dashboard_orders_total|number_format(2, ',', ' ') }} Ar</td>
-                                <td></td>
-                            </tr>
-                        </tfoot>
                     </table>
                 </div>
-                <p class="order-hint">Totaux calculés sur les mêmes commandes que la liste ci-dessus (hors commandes supprimées).</p>
+                <p class="order-hint">Les commandes archivées sont exclues.{% if can_view_indicators %} Le chiffre d’affaires tient compte uniquement des commandes validées et livrées.{% endif %}</p>
             {% endif %}
         </section>
     {% endif %}

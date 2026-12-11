@@ -200,6 +200,7 @@ $container = $container->addRule(Session::class, ['shared' => true]);
 $container = $container->addRule(Permissions::class, ['shared' => true]);
 $container = $container->addRule(OrderCreator::class, ['shared' => true]);
 $container = $container->addRule(OrderWorkflow::class, ['shared' => true]);
+$container = $container->addRule(\App\Utils\Dashboard::class, ['shared' => true]);
 $container = $container->addRule(ArchiveManager::class, ['shared' => true]);
 $container = $container->addRule(\App\Utils\AuditLogger::class, ['shared' => true]);
 $container = $container->addRule(\App\Utils\AdminJournal::class, ['shared' => true]);

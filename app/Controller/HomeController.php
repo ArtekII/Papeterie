@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Model\Order;
 use App\Model\User;
-use App\Utils\Config;
+use App\Utils\Dashboard;
 use App\Utils\OrderWorkflow;
 use App\Utils\Permissions;
 use flight\database\SimplePdo;
@@ -21,8 +20,8 @@ class HomeController
     /** @var Engine */
     private $app;
 
-    /** @var Config */
-    private $config;
+    /** @var Dashboard */
+    private $dashboard;
 
     /** @var SimplePdo */
     private $db;
@@ -33,10 +32,10 @@ class HomeController
     /** @var Permissions */
     private $permissions;
 
-    public function __construct(Engine $app, Config $config, SimplePdo $db, Session $session, Permissions $permissions)
+    public function __construct(Engine $app, SimplePdo $db, Session $session, Permissions $permissions, Dashboard $dashboard)
     {
         $this->app = $app;
-        $this->config = $config;
+        $this->dashboard = $dashboard;
         $this->db = $db;
         $this->session = $session;
         $this->permissions = $permissions;
@@ -45,7 +44,7 @@ class HomeController
     public function index(): void
     {
         $today = date('Y-m-d');
-        [$period, $from, $to, $periodLabel] = $this->resolvePeriod($today);
+        [$period, $from, $to, $periodLabel, $periodError] = $this->resolvePeriod($today);
         $orders = [];
         $revenue = '0';
         $pendingOrders = 0;
@@ -53,56 +52,60 @@ class HomeController
         $chartMaxRevenue = 0.0;
         $chartMaxOrders = 0;
         $role = 'guest';
+        $user = null;
         $userId = $this->session->get('user_id');
         if (is_int($userId)) {
             $user = (new User($this->db))->activeById($userId);
-            if ($user !== null) {
+            if ($user !== null && $user->email_verified_at !== null) {
                 $role = $user->role;
             }
         }
         $canViewOrders = $this->permissions->allows($role, 'orders.view');
+        $canViewIndicators = $this->permissions->allows($role, 'dashboard.indicators');
+        $canViewCharts = $this->permissions->allows($role, 'dashboard.charts');
 
-        $ordersTotal = 0.0;
+        $ordersCount = 0;
         if ($canViewOrders) {
-            $orderModel = new Order($this->db);
-            $orders = $orderModel->activeBetween($from, $to);
-            $revenue = $orderModel->revenueBetween($from, $to);
-            $pendingOrders = $orderModel->countPending();
-            $chartPoints = $this->buildChartPoints($from, $to, $orderModel->dailyStatsBetween($from, $to));
+            $orders = $this->dashboard->recentOrders($from, $to);
+            $ordersCount = $this->dashboard->countOrders($from, $to);
+        }
+        if ($canViewIndicators) {
+            $indicators = $this->dashboard->indicators($from, $to);
+            $revenue = $indicators['revenue'];
+            $pendingOrders = $indicators['pending'];
+        }
+        if ($canViewCharts) {
+            $chartPoints = $this->buildChartPoints($from, $to, $this->dashboard->dailyStats($from, $to));
             foreach ($chartPoints as $point) {
                 $chartMaxRevenue = max($chartMaxRevenue, (float) $point['revenue']);
                 $chartMaxOrders = max($chartMaxOrders, (int) $point['orders_count']);
             }
-            foreach ($orders as $order) {
-                $total = $order['total'] ?? 0;
-                $ordersTotal += is_numeric($total) ? (float) $total : 0.0;
-            }
         }
 
         $this->app->render('welcome', [
-            'message' => 'You are gonna do great things!',
-            'env' => $this->config->env(),
-            'debug' => $this->config->isDebug(),
             'today' => $today,
             'period' => $period,
             'period_from' => $from,
             'period_to' => $to,
             'period_label' => $periodLabel,
             'dashboard_orders' => $orders,
-            'dashboard_orders_count' => count($orders),
-            'dashboard_orders_total' => $ordersTotal,
+            'dashboard_orders_count' => $ordersCount,
             'dashboard_revenue' => $revenue,
             'pending_orders' => $pendingOrders,
             'chart_points' => $chartPoints,
             'chart_max_revenue' => $chartMaxRevenue,
             'chart_max_orders' => $chartMaxOrders,
             'can_view_orders' => $canViewOrders,
+            'can_view_indicators' => $canViewIndicators, 'can_view_charts' => $canViewCharts,
+            'verification_required' => $user !== null && $user->email_verified_at === null,
+            'period_error' => $canViewOrders ? $periodError : '',
+            'orders_path' => 'commandes?' . http_build_query(['date_from' => $from, 'date_to' => $to], '', '&', PHP_QUERY_RFC3986),
             'status_labels' => OrderWorkflow::LABELS,
         ]);
     }
 
     /**
-     * @return array{0:string,1:string,2:string,3:string}
+     * @return array{0:string,1:string,2:string,3:string,4:string}
      */
     private function resolvePeriod(string $today): array
     {
@@ -112,6 +115,7 @@ class HomeController
         $from = $today;
         $to = $today;
         $label = "Aujourd'hui";
+        $error = '';
         $baseTs = strtotime($today);
         $baseTs = $baseTs === false ? time() : $baseTs;
 
@@ -127,20 +131,22 @@ class HomeController
             $from = date('Y-m-01', $baseTs);
             $label = 'Mois en cours';
         } elseif ($period === 'custom') {
-            $rawFrom = $this->queryValue($query, 'from', $today);
-            $rawTo = $this->queryValue($query, 'to', $today);
-            if ($this->isValidDate($rawFrom) && $this->isValidDate($rawTo) && $rawFrom <= $rawTo) {
+            $rawFrom = $this->queryValue($query, 'date_from', $this->queryValue($query, 'from', ''));
+            $rawTo = $this->queryValue($query, 'date_to', $this->queryValue($query, 'to', ''));
+            if ($this->isValidDate($rawFrom) && $this->isValidDate($rawTo) && $rawFrom <= $rawTo
+                && (new \DateTimeImmutable($rawFrom))->diff(new \DateTimeImmutable($rawTo))->days <= 365) {
                 $from = $rawFrom;
                 $to = $rawTo;
                 $label = 'Période personnalisée';
             } else {
                 $period = 'today';
+                $error = 'Choisissez des dates valides, dans l’ordre, sur 366 jours maximum. La période affichée est aujourd’hui.';
             }
         } elseif ($period !== 'today') {
             $period = 'today';
         }
 
-        return [$period, $from, $to, $label];
+        return [$period, $from, $to, $label, $error];
     }
 
     /**
@@ -188,7 +194,8 @@ class HomeController
 
     private function isValidDate(string $value): bool
     {
-        $date = \DateTimeImmutable::createFromFormat('Y-m-d', $value);
+        if (preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $value) !== 1 || substr($value, 0, 4) === '0000') return false;
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
         return $date !== false && $date->format('Y-m-d') === $value;
     }
 
