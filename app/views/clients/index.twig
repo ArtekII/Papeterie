@@ -4,12 +4,43 @@
 {% block heading %}Clients{% endblock %}
 {% block body %}
 {% set can_create = permissions['clients.create']|default(false) %}
+{% set list_query = {
+    'q': q,
+    'sort': sort,
+    'direction': direction
+} %}
 {% if flash|default(null) %}<div class="alert success" role="status">{{ flash }}</div>{% endif %}
 <section class="card">
     <div class="card-header">
-        <p class="summary-line">{{ total }} client{{ total > 1 ? 's' }} · trié par nom (A à Z)</p>
+        <p class="summary-line">{{ total }} client{{ total > 1 ? 's' }}</p>
         {% if can_create %}<a class="button primary" href="{{ base_url }}clients/nouveau">Ajouter un client</a>{% endif %}
     </div>
+
+    <form method="get" action="{{ base_url }}clients" class="form">
+        <input type="hidden" name="sort" value="{{ sort }}">
+<input type="hidden" name="direction" value="{{ direction }}">
+    <div class="field">
+        <label for="client-search">Rechercher un client</label>
+        <input
+            id="client-search"
+            type="search"
+            name="q"
+            value="{{ q }}"
+            placeholder="Nom, e-mail ou téléphone"
+            maxlength="100"
+            data-list-search
+        >
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" class="button primary">
+            Rechercher
+        </button>
+        <a href="{{ base_url }}clients" class="button secondary">
+            Réinitialiser
+        </a>
+    </div>
+</form>
 
     {% if clients is empty %}
         <div class="empty-state">
@@ -18,22 +49,76 @@
                 <rect x="8" y="9" width="18" height="4" rx="1" fill="#f5d547"/>
                 <path d="M8 19h18M8 25h12" stroke="#bcc6d6" stroke-width="2" stroke-linecap="round"/>
             </svg>
-            <h2>Aucun client pour le moment</h2>
-            <p>Les clients enregistrés apparaîtront ici.{% if can_create %} Commencez par créer une première fiche client.{% endif %}</p>
-            {% if can_create %}<div class="actions"><a class="button primary" href="{{ base_url }}clients/nouveau">Ajouter un client</a></div>{% endif %}
+           {% if q != '' %}
+    <h2>Aucun client ne correspond à votre recherche</h2>
+    <p>Essayez un autre mot ou réinitialisez la recherche.</p>
+
+    <div class="actions">
+        <a class="button secondary" href="{{ base_url }}clients">
+            Réinitialiser la recherche
+        </a>
+    </div>
+{% else %}
+    <h2>Aucun client pour le moment</h2>
+    <p>
+        Les clients enregistrés apparaîtront ici.
+        {% if can_create %}
+            Commencez par créer une première fiche client.
+        {% endif %}
+    </p>
+
+    {% if can_create %}
+        <div class="actions">
+            <a class="button primary" href="{{ base_url }}clients/nouveau">
+                Ajouter un client
+            </a>
+        </div>
+    {% endif %}
+{% endif %}
         </div>
     {% else %}
         <div class="table-scroll">
             <table class="table">
                 <thead>
-                    <tr>
-                        <th scope="col">Nom</th>
-                        <th scope="col">E-mail</th>
-                        <th scope="col">Téléphone</th>
-                        <th scope="col">Commandes</th>
-                        {% if permissions['clients.update']|default(false) or permissions['clients.delete']|default(false) %}<th scope="col">Actions</th>{% endif %}
-                    </tr>
-                </thead>
+    <tr>
+        {% for column, label in {
+            'name': 'Nom',
+            'email': 'E-mail',
+            'phone': 'Téléphone',
+            'order_count': 'Commandes'
+        } %}
+            {% set is_sorted = sort == column %}
+            {% set next_direction =
+                is_sorted and direction == 'asc' ? 'desc' : 'asc'
+            %}
+
+            <th
+                scope="col"
+                {% if is_sorted %}
+                    aria-sort="{{ direction == 'asc' ? 'ascending' : 'descending' }}"
+                {% endif %}
+            >
+                <a href="{{ base_url }}clients?{{ list_query|merge({
+                    'sort': column,
+                    'direction': next_direction,
+                    'page': 1
+                })|url_encode }}">
+                    {{ label }}
+                    {% if is_sorted %}
+                        <span aria-hidden="true">
+                            {{ direction == 'asc' ? '↑' : '↓' }}
+                        </span>
+                    {% endif %}
+                </a>
+            </th>
+        {% endfor %}
+
+        {% if permissions['clients.update']|default(false)
+            or permissions['clients.delete']|default(false) %}
+            <th scope="col">Actions</th>
+        {% endif %}
+    </tr>
+</thead>
                 <tbody>
                     {% for client in clients %}
                         <tr>
@@ -56,11 +141,16 @@
             <p class="hint">Clients {{ first|default(1) }} à {{ last|default(total) }} sur {{ total }} · page {{ page }} sur {{ totalPages }}</p>
             {% if totalPages > 1 %}
                 <div class="actions">
-                    {% if page > 1 %}<a class="button secondary" rel="prev" href="{{ base_url }}clients?page={{ page - 1 }}">Précédent</a>{% else %}<span class="button secondary" aria-disabled="true">Précédent</span>{% endif %}
-                    {% if page < totalPages %}<a class="button secondary" rel="next" href="{{ base_url }}clients?page={{ page + 1 }}">Suivant</a>{% else %}<span class="button secondary" aria-disabled="true">Suivant</span>{% endif %}
+                    {% if page > 1 %}<a class="button secondary" rel="prev" href="{{ base_url }}clients?{{ list_query|merge({'page': page - 1})|url_encode }}">Précédent</a>{% else %}<span class="button secondary" aria-disabled="true">Précédent</span>{% endif %}
+                    {% if page < totalPages %}<a class="button secondary" rel="next" href="{{ base_url }}clients?{{ list_query|merge({'page': page + 1})|url_encode }}">Suivant</a>{% else %}<span class="button secondary" aria-disabled="true">Suivant</span>{% endif %}
                 </div>
             {% endif %}
         </nav>
     {% endif %}
 </section>
+<script
+    src="{{ base_url }}js/list-search.js"
+    nonce="{{ csp_nonce }}"
+    defer
+></script>
 {% endblock %}

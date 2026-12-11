@@ -50,6 +50,7 @@ class PermissionsTest extends TestCase
                 'logout_csrf' => 'token', 'form_csrf' => 'token', 'permissions' => (new Permissions())->forRole($role),
                 'client' => ['id' => 1, 'name' => 'Alice', 'email' => null, 'phone' => null, 'address' => null, 'created_at' => null],
                 'clients' => [], 'total' => 0, 'totalPages' => 1, 'page' => 1,
+                'q' => '', 'first' => 0, 'last' => 0, 'sort' => 'name', 'direction' => 'asc',
             ];
             $html = $twig->render('clients/show.twig', $context);
             self::assertSame(in_array($role, ['manager', 'admin'], true), strpos($html, '/supprimer') !== false, $role);

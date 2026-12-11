@@ -5,29 +5,129 @@
 {% block body %}
 {% set can_create = permissions['products.create']|default(false) %}
 {% set can_update = permissions['products.update']|default(false) %}
+{% set list_query = {
+    'q': q,
+    'category_id': category_id,
+    'sort': sort,
+    'direction': direction
+} %}
 {% if flash|default(null) %}<div class="alert success" role="status">{{ flash }}</div>{% endif %}
 <section class="card">
     <div class="card-header">
-        <p class="summary-line">{{ total }} produit{{ total > 1 ? 's' }} · les plus récents en premier</p>
+        <p class="summary-line">{{ total }} produit{{ total > 1 ? 's' }}</p>
         {% if can_create %}<a class="button primary" href="{{ base_url }}produits/nouveau">Ajouter un produit</a>{% endif %}
     </div>
 
+        <form method="get" action="{{ base_url }}produits" class="form">
+            <input type="hidden" name="sort" value="{{ sort }}">
+            <input type="hidden" name="direction" value="{{ direction }}">
+        <div class="field">
+            <label for="product-search">Rechercher un produit</label>
+            <input
+                id="product-search"
+                data-list-search="product-search"
+                type="search"
+                name="q"
+                value="{{ q|default('') }}"
+                placeholder="Nom ou description"
+                maxlength="100"
+            >
+        </div>
+
+        <div class="field">
+            <label for="product-category">Catégorie</label>
+
+            <select id="product-category" name="category_id">
+                <option value="">Toutes les catégories</option>
+
+                {% for category in categories %}
+                    <option
+                        value="{{ category.id }}"
+                        {% if category_id == category.id %}selected{% endif %}
+                    >
+                        {{ category.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="button primary">
+                Rechercher
+            </button>
+            <a href="{{ base_url }}produits" class="button secondary">
+                Réinitialiser
+            </a>
+        </div>
+    </form>
+
     {% if products is empty %}
         <div class="empty-state">
-            <h2>Aucun produit pour le moment</h2>
-            <p>Les produits du catalogue apparaîtront ici.</p>
-            {% if can_create %}<div class="actions"><a class="button primary" href="{{ base_url }}produits/nouveau">Ajouter un produit</a></div>{% endif %}
+            {% if q != '' or category_id is not null %}
+    <h2>Aucun produit ne correspond aux critères</h2>
+    <p>
+        Reessayer,
+        ou réinitialisez les filtres.
+    </p>
+    <div class="actions">
+        <a class="button secondary" href="{{ base_url }}produits">
+            Réinitialiser la recherche
+        </a>
+    </div>
+{% else %}
+    <h2>Aucun produit pour le moment</h2>
+    <p>Les produits du catalogue apparaîtront ici.</p>
+
+    {% if can_create %}
+        <div class="actions">
+            <a class="button primary" href="{{ base_url }}produits/nouveau">
+                Ajouter un produit
+            </a>
+        </div>
+    {% endif %}
+{% endif %}
         </div>
     {% else %}
         <div class="table-scroll">
             <table class="table">
                 <thead>
                     <tr>
-                        <th scope="col">Nom</th>
-                        <th scope="col">Catégorie</th>
-                        <th scope="col" class="num">Prix</th>
-                        <th scope="col" class="num">Stock</th>
-                        {% if can_update %}<th scope="col">Actions</th>{% endif %}
+                        {% for column, label in {
+                            'name': 'Nom',
+                            'category': 'Catégorie',
+                            'price': 'Prix',
+                            'stock': 'Stock'
+                        } %}
+                            {% set is_sorted = sort == column %}
+                            {% set next_direction =
+                                is_sorted and direction == 'asc' ? 'desc' : 'asc'
+                            %}
+
+                            <th
+                                scope="col"
+                                {% if column in ['price', 'stock'] %}class="num"{% endif %}
+                                {% if is_sorted %}
+                                    aria-sort="{{ direction == 'asc' ? 'ascending' : 'descending' }}"
+                                {% endif %}
+                            >
+                                <a href="{{ base_url }}produits?{{ list_query|merge({
+                                    'sort': column,
+                                    'direction': next_direction,
+                                    'page': 1
+                                })|url_encode }}">
+                                    {{ label }}
+                                    {% if is_sorted %}
+                                        <span aria-hidden="true">
+                                            {{ direction == 'asc' ? '↑' : '↓' }}
+                                        </span>
+                                    {% endif %}
+                                </a>
+                            </th>
+                        {% endfor %}
+
+                        {% if can_update %}
+                            <th scope="col">Actions</th>
+                        {% endif %}
                     </tr>
                 </thead>
                 <tbody>
@@ -47,11 +147,17 @@
             <p class="hint">Produits {{ first|default(1) }} à {{ last|default(total) }} sur {{ total }} · page {{ page }} sur {{ totalPages }}</p>
             {% if totalPages > 1 %}
                 <div class="actions">
-                    {% if page > 1 %}<a class="button secondary" rel="prev" href="{{ base_url }}produits?page={{ page - 1 }}">Précédent</a>{% else %}<span class="button secondary" aria-disabled="true">Précédent</span>{% endif %}
-                    {% if page < totalPages %}<a class="button secondary" rel="next" href="{{ base_url }}produits?page={{ page + 1 }}">Suivant</a>{% else %}<span class="button secondary" aria-disabled="true">Suivant</span>{% endif %}
+                    {% if page > 1 %}<a class="button secondary" rel="prev" href="{{ base_url }}produits?{{ list_query|merge({'page': page - 1})|url_encode }}">Précédent</a>{% else %}<span class="button secondary" aria-disabled="true">Précédent</span>{% endif %}
+                    {% if page < totalPages %}<a class="button secondary" rel="next" href="{{ base_url }}produits?{{ list_query|merge({'page': page + 1})|url_encode }}">Suivant</a>{% else %}<span class="button secondary" aria-disabled="true">Suivant</span>{% endif %}
                 </div>
             {% endif %}
         </nav>
     {% endif %}
 </section>
+
+<script
+    src="{{ base_url }}js/list-search.js"
+    nonce="{{ csp_nonce }}"
+    defer
+></script>
 {% endblock %}

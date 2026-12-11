@@ -131,6 +131,72 @@ class ClientControllerTest extends TestCase
         self::assertSame(2, (int) $clients[1]['order_count']);
     }
 
+    public function testIndexSortsEveryClientColumnInBothDirections(): void
+    {
+        $this->db->exec("INSERT INTO clients (name, email, phone) VALUES ('Zafy', 'aaa@mail.mg', '032 00 000 00')");
+        $this->db->exec("INSERT INTO orders (client_id, user_id, status, total) VALUES (4, 1, 'draft', 0)");
+        $this->db->exec("INSERT INTO orders (client_id, user_id, status, total, deleted_at)
+            VALUES (2, 1, 'cancelled', 0, '2026-01-01 00:00:00')");
+
+        $cases = [
+            ['name', 'asc', [2, 1, 4]],
+            ['name', 'desc', [4, 1, 2]],
+            ['email', 'asc', [4, 2, 1]],
+            ['email', 'desc', [1, 2, 4]],
+            ['phone', 'asc', [2, 4, 1]],
+            ['phone', 'desc', [1, 4, 2]],
+            ['order_count', 'asc', [2, 4, 1]],
+            ['order_count', 'desc', [1, 4, 2]],
+        ];
+
+        foreach ($cases as [$sort, $direction, $expectedIds]) {
+            $this->request(['sort' => $sort, 'direction' => $direction], []);
+            $this->controller()->index();
+
+            self::assertSame($expectedIds, array_column($this->rendered['clients'], 'id'), $sort . ' ' . $direction);
+            self::assertSame(3, $this->rendered['total']);
+            self::assertSame($sort, $this->rendered['sort']);
+            self::assertSame($direction, $this->rendered['direction']);
+            $counts = array_column($this->rendered['clients'], 'order_count', 'id');
+            self::assertSame(0, (int) $counts[2], 'Deleted orders are excluded from the client count.');
+        }
+    }
+
+    public function testIndexSortsClientsBeforePagination(): void
+    {
+        for ($i = 1; $i <= 11; $i++) {
+            $name = sprintf('Client %02d', $i);
+            $this->db->exec("INSERT INTO clients (name) VALUES ('$name')");
+        }
+
+        $this->request(['sort' => 'name', 'direction' => 'asc', 'page' => '2'], []);
+        $this->controller()->index();
+
+        self::assertSame(13, $this->rendered['total']);
+        self::assertSame(2, $this->rendered['page']);
+        self::assertSame(
+            ['Client 10', 'Client 11', 'Rasoa Voahangy'],
+            array_column($this->rendered['clients'], 'name')
+        );
+    }
+
+    public function testIndexUsesDefaultSortingForUnsupportedParameters(): void
+    {
+        $this->request([
+            'sort' => 'name DESC; DROP TABLE clients',
+            'direction' => 'desc; DROP TABLE clients',
+        ], []);
+        $this->controller()->index();
+
+        self::assertSame('name', $this->rendered['sort']);
+        self::assertSame('asc', $this->rendered['direction']);
+        self::assertSame(2, $this->rendered['total']);
+        self::assertSame(
+            ['andry Rajaonarison', 'Rasoa Voahangy'],
+            array_column($this->rendered['clients'], 'name')
+        );
+    }
+
     public function testIndexClampsThePageNumber(): void
     {
         $this->request(['page' => '99'], []);
@@ -281,4 +347,24 @@ class ClientControllerTest extends TestCase
             self::assertStringContainsString('andry Rajaonarison', $html, $template . ' (client 2 has no phone)');
         }
     }
+
+    public function testIndexSearchesNameEmailAndPhone(): void
+{
+    foreach (['Rasoa', 'rasoa@mail.mg', '034'] as $search) {
+        $this->request(['q' => $search], []);
+        $this->controller()->index();
+
+        self::assertSame(1, $this->rendered['total']);
+        self::assertSame(
+            ['Rasoa Voahangy'],
+            array_column($this->rendered['clients'], 'name')
+        );
+    }
+
+    $this->request(['q' => 'old@mail.mg'], []);
+    $this->controller()->index();
+
+    self::assertSame(0, $this->rendered['total']);
+    self::assertSame([], $this->rendered['clients']);
+}
 }

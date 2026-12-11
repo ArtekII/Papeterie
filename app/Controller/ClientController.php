@@ -38,12 +38,26 @@ class ClientController
 
     public function index(): void
     {
+        $rawSearch = $this->app->request()->query['q'] ?? '';
+        $search = is_string($rawSearch) ? trim($rawSearch) : '';
+        $search = mb_substr($search, 0, 100);
+
+        $rawSort = $this->app->request()->query['sort'] ?? 'name';
+
+        $sort = is_string($rawSort)
+            && array_key_exists($rawSort, Client::SORT_COLUMNS)
+            ? $rawSort
+            : 'name';
+
+        $rawDirection = $this->app->request()->query['direction'] ?? 'asc';
+        $direction = $rawDirection === 'desc' ? 'desc' : 'asc';
+
         $page = (int) ($this->app->request()->query['page'] ?? 1);
         if ($page < 1) {
             $page = 1;
         }
 
-        $total = $this->clients()->countActive();
+        $total = $this->clients()->countActive($search);        
         $totalPages = max(1, (int) ceil($total / self::PER_PAGE));
         if ($page > $totalPages) {
             $page = $totalPages;
@@ -51,13 +65,22 @@ class ClientController
         $offset = ($page - 1) * self::PER_PAGE;
 
         $this->app->render('clients/index', [
-            'clients' => $this->forView($this->clients()->activePage(self::PER_PAGE, $offset)),
+            'q' => $search,
+            'clients' => $this->forView(
+                $this->clients()->activePage(
+                    self::PER_PAGE,
+                    $offset,
+                    $search,
+                    $sort,
+                    $direction)),            
             'page' => $page,
             'totalPages' => $totalPages,
             'total' => $total,
             'first' => $total === 0 ? 0 : $offset + 1,
             'last' => min($offset + self::PER_PAGE, $total),
             'flash' => $this->pullFlash(),
+            'sort' => $sort,
+            'direction' => $direction,
         ]);
     }
 
