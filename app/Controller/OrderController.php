@@ -56,19 +56,66 @@ class OrderController
 
     public function index(): void
     {
+        $rawStatus = $this->app->request()->query['status'] ?? '';
+
+        $status = is_string($rawStatus)
+        && array_key_exists($rawStatus, OrderWorkflow::LABELS)
+        ? $rawStatus
+        : null;
+
+        $dateFrom = $this->readDateFilter('date_from');
+        $dateTo = $this->readDateFilter('date_to');
+
+        $rawSearch = $this->app->request()->query['q'] ?? '';
+        $search = is_string($rawSearch) ? trim($rawSearch) : '';
+        $search = mb_substr($search, 0, 100);
+
+        $rawSort = $this->app->request()->query['sort'] ?? 'ordered_at';
+
+        $sort = is_string($rawSort)
+            && array_key_exists($rawSort, Order::SORT_COLUMNS)
+            ? $rawSort
+            : 'ordered_at';
+
+        $rawDirection = $this->app->request()->query['direction'] ?? 'desc';
+        $direction = $rawDirection === 'asc' ? 'asc' : 'desc';
+
         $rawPage = $this->app->request()->query['page'] ?? 1;
         $requested = filter_var($rawPage, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $page = $requested !== false ? $requested : 1;
-        $total = (new Order($this->db))->countActive();
+        $total = (new Order($this->db))->countActive($status, $dateFrom, $dateTo, $search);
         $totalPages = max(1, (int) ceil($total / self::PER_PAGE));
         $page = min($page, $totalPages);
-        $orders = (new Order($this->db))->activePage(self::PER_PAGE, ($page - 1) * self::PER_PAGE);
+        $orders = (new Order($this->db))->activePage(self::PER_PAGE, ($page - 1) * self::PER_PAGE, $status, $dateFrom, $dateTo, $search, $sort, $direction);
         $this->app->render('orders/index', [
             'orders' => $this->forView($orders), 'total' => $total, 'page' => $page, 'total_pages' => $totalPages,
             'first' => $total > 0 ? ($page - 1) * self::PER_PAGE + 1 : 0, 'last' => min($page * self::PER_PAGE, $total),
             'status_labels' => OrderWorkflow::LABELS,
+            'status' => $status,
+            'date_from' => $dateFrom, 'date_to' => $dateTo,
+            'q' => $search,
+            'sort' => $sort,
+            'direction' => $direction,
         ]);
     }
+
+    private function readDateFilter(string $key): ?string
+{
+    $raw = $this->app->request()->query[$key] ?? '';
+
+    if (
+        !is_string($raw)
+        || preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/', $raw) !== 1
+    ) {
+        return null;
+    }
+
+    $year = (int) substr($raw, 0, 4);
+    $month = (int) substr($raw, 5, 2);
+    $day = (int) substr($raw, 8, 2);
+
+    return checkdate($month, $day, $year) ? $raw : null;
+}
 
     public function create(): void
     {

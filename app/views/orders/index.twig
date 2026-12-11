@@ -2,18 +2,147 @@
 {% block title %}Commandes — Papeterie{% endblock %}
 {% block page_heading %}Commandes{% endblock %}
 {% block order_content %}
+{% set list_query = {
+    'q': q,
+    'status': status,
+    'date_from': date_from,
+    'date_to': date_to,
+    'sort': sort,
+    'direction': direction
+} %}
 <p class="order-intro">Consultez les commandes, leur client et le détail des produits commandés.</p>
 <section class="order-panel">
     <div class="section-heading">
-        <div><h2>Toutes les commandes</h2><p class="order-hint">{{ total }} commande(s) · les plus récentes en premier</p></div>
+        <div><h2>Liste des commandes</h2><p class="order-hint">{{ total }} commande(s)</p></div>
         {% if permissions['orders.create']|default(false) %}<a class="button primary" href="{{ base_url }}commandes/nouvelle">Nouvelle commande</a>{% endif %}
     </div>
+
+    <form method="get" action="{{ base_url }}commandes" class="form">
+        <input type="hidden" name="sort" value="{{ sort }}">
+<input type="hidden" name="direction" value="{{ direction }}">
+        <div class="field">
+    <label for="order-search">Rechercher une commande</label>
+    <input
+        id="order-search"
+        type="search"
+        name="q"
+        value="{{ q }}"
+        placeholder="Numéro ou nom du client"
+        maxlength="100"
+        data-list-search
+    >
+</div>
+    <div class="field">
+        <label for="order-status">Statut</label>
+
+        <select id="order-status" name="status">
+            <option value="">Tous les statuts</option>
+
+            {% for value, label in status_labels %}
+                <option
+                    value="{{ value }}"
+                    {% if status == value %}selected{% endif %}
+                >
+                    {{ label }}
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="field">
+    <label for="order-date-from">Date de début</label>
+    <input
+        id="order-date-from"
+        type="date"
+        name="date_from"
+        value="{{ date_from|default('') }}"
+    >
+</div>
+
+<div class="field">
+    <label for="order-date-to">Date de fin</label>
+    <input
+        id="order-date-to"
+        type="date"
+        name="date_to"
+        value="{{ date_to|default('') }}"
+    >
+</div>
+
+    <div class="form-actions">
+        <button type="submit" class="button primary">
+            Filtrer
+        </button>
+        <a href="{{ base_url }}commandes" class="button secondary">
+            Réinitialiser
+        </a>
+    </div>
+</form>
+    
     {% if orders is empty %}
-        <div class="order-empty"><h2>Aucune commande pour le moment</h2><p class="order-hint">Les commandes enregistrées apparaîtront ici.</p></div>
+        <div class="order-empty">
+    {% if q != '' or status is not null
+    or date_from is not null
+    or date_to is not null %}
+        <h2>Aucune commande ne correspond aux filtres</h2>
+<p class="order-hint">
+    Modifiez la recherche, les dates ou le statut,
+    ou réinitialisez les filtres.
+</p>
+
+<a class="button secondary" href="{{ base_url }}commandes">
+    Réinitialiser les filtres
+</a>
+    {% else %}
+        <h2>Aucune commande pour le moment</h2>
+        <p class="order-hint">
+            Les commandes enregistrées apparaîtront ici.
+        </p>
+    {% endif %}
+</div>
     {% else %}
         <div class="table-scroll">
             <table class="order-table order-list-table">
-                <thead><tr><th scope="col">Commande</th><th scope="col">Date</th><th scope="col">Client</th><th scope="col">Créée par</th><th scope="col">Statut</th><th scope="col">Lignes</th><th scope="col">Total</th><th scope="col">Action</th></tr></thead>
+                <thead>
+    <tr>
+        {% for column, label in {
+            'id': 'Commande',
+            'ordered_at': 'Date',
+            'client_name': 'Client',
+            'author_name': 'Créée par',
+            'status': 'Statut',
+            'line_count': 'Lignes',
+            'total': 'Total'
+        } %}
+            {% set is_sorted = sort == column %}
+            {% set next_direction =
+                is_sorted and direction == 'asc' ? 'desc' : 'asc'
+            %}
+
+            <th
+                scope="col"
+                {% if is_sorted %}
+                    aria-sort="{{ direction == 'asc' ? 'ascending' : 'descending' }}"
+                {% endif %}
+            >
+                <a href="{{ base_url }}commandes?{{ list_query|merge({
+                    'sort': column,
+                    'direction': next_direction,
+                    'page': 1
+                })|url_encode }}">
+                    {{ label }}
+                    {% if is_sorted %}
+                        <span aria-hidden="true">
+                            {{ direction == 'asc' ? '↑' : '↓' }}
+                        </span>
+                    {% endif %}
+                </a>
+            </th>
+        {% endfor %}
+
+        <th scope="col">Action</th>
+    </tr>
+</thead>
                 <tbody>{% for order in orders %}
                     <tr>
                         <td><a href="{{ base_url }}commandes/{{ order.id }}">N° {{ order.id }}</a></td>
@@ -31,10 +160,16 @@
         <nav class="order-pagination" aria-label="Pagination des commandes">
             <span class="order-hint">Commandes {{ first }} à {{ last }} sur {{ total }} · page {{ page }} sur {{ total_pages }}</span>
             <div class="order-actions">
-                {% if page > 1 %}<a class="button secondary" href="{{ base_url }}commandes?page={{ page - 1 }}" rel="prev">Précédent</a>{% endif %}
-                {% if page < total_pages %}<a class="button secondary" href="{{ base_url }}commandes?page={{ page + 1 }}" rel="next">Suivant</a>{% endif %}
+                {% if page > 1 %}<a class="button secondary"href="{{ base_url }}commandes?{{ list_query|merge({'page': page - 1})|url_encode }}" rel="prev">Précédent</a>{% endif %}
+                {% if page < total_pages %}<a class="button secondary" href="{{ base_url }}commandes?{{ list_query|merge({'page': page + 1})|url_encode }}" rel="next">Suivant</a>{% endif %}
             </div>
         </nav>
     {% endif %}
 </section>
+
+<script
+    src="{{ base_url }}js/list-search.js"
+    nonce="{{ csp_nonce }}"
+    defer
+></script>
 {% endblock %}
