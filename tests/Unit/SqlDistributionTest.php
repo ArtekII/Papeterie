@@ -31,11 +31,11 @@ class SqlDistributionTest extends TestCase
     public function testDistributedSchemaAndSeedMatchTheBusinessMigrations(): void
     {
         $migration = $this->database('migrations/20261208092844_create_papeterie_schema.sql', 'migrations/20261208092845_seed_papeterie.sql',
-            ['migrations/20261211000000_add_password_reset_columns.sql']);
+            ['migrations/20261211000000_add_password_reset_columns.sql', 'migrations/20261211000001_email_verification_and_request_limits.sql']);
         $snapshot = $this->database('schema.sql', 'seed.sql');
         $catalog = "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name";
         self::assertSame($this->query($migration, $catalog)->fetchAll(PDO::FETCH_ASSOC), $this->query($snapshot, $catalog)->fetchAll(PDO::FETCH_ASSOC));
-        foreach (['users', 'clients', 'categories', 'products', 'orders', 'order_lines'] as $table) {
+        foreach (['users', 'clients', 'categories', 'products', 'orders', 'order_lines', 'password_reset_requests'] as $table) {
             foreach (['table_info', 'foreign_key_list', 'index_list'] as $pragma) {
                 $sql = 'PRAGMA ' . $pragma . '(' . $table . ')';
                 self::assertSame($this->query($migration, $sql)->fetchAll(PDO::FETCH_ASSOC), $this->query($snapshot, $sql)->fetchAll(PDO::FETCH_ASSOC));
@@ -46,7 +46,7 @@ class SqlDistributionTest extends TestCase
             // Runtime seed timestamps may cross a second boundary between databases.
             $normalize = static function (array $rows): array {
                 return array_map(static function (array $row): array {
-                    unset($row['created_at'], $row['updated_at'], $row['ordered_at']);
+                    unset($row['created_at'], $row['updated_at'], $row['ordered_at'], $row['email_verified_at']);
                     return $row;
                 }, $rows);
             };
@@ -89,5 +89,18 @@ class SqlDistributionTest extends TestCase
         self::assertSame('validated', $this->query($db, 'SELECT status FROM orders WHERE id = 1')->fetchColumn());
         self::assertSame(800, (int) $this->query($db, 'SELECT total FROM orders WHERE id = 1')->fetchColumn());
         self::assertSame(800, (int) $this->query($db, 'SELECT SUM(quantity * unit_price) FROM order_lines WHERE order_id = 1')->fetchColumn());
+    }
+
+    public function testVerificationMigrationPreservesExistingAccountsAndRequiresVerificationForNewOnes(): void
+    {
+        $db = $this->database('migrations/20261208092844_create_papeterie_schema.sql', 'migrations/20261208092845_seed_papeterie.sql');
+        $original = $this->query($db, 'SELECT id, email, password_hash, role FROM users ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $sql = file_get_contents(__DIR__ . '/../../migrations/20261211000001_email_verification_and_request_limits.sql');
+        self::assertIsString($sql);
+        $db->exec($sql);
+        self::assertSame($original, $this->query($db, 'SELECT id, email, password_hash, role FROM users ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+        self::assertSame(2, (int) $this->query($db, 'SELECT COUNT(*) FROM users WHERE email_verified_at IS NOT NULL AND pending_email IS NULL AND email_verification_token IS NULL')->fetchColumn());
+        $db->exec("INSERT INTO users (name, email, password_hash) VALUES ('New', 'new@example.test', 'unused')");
+        self::assertSame(1, (int) $this->query($db, 'SELECT COUNT(*) FROM users WHERE email_verified_at IS NULL')->fetchColumn());
     }
 }

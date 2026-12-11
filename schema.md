@@ -1,4 +1,4 @@
-Schéma des migrations SQLite actuelles, y compris `20261211000000_add_password_reset_columns.sql`. Les validations de formulaire sont assurées par l’application ; elles ne sont pas des contraintes `CHECK` dans ces migrations.
+Schéma des migrations SQLite actuelles, jusqu’à `20261211000001_email_verification_and_request_limits.sql`. Les validations de formulaire sont assurées par l’application ; elles ne sont pas des contraintes `CHECK` dans ces migrations.
 
 | Entité | Attribut | Type SQLite | Contraintes |
 |---|---|---|---|
@@ -12,6 +12,13 @@ Schéma des migrations SQLite actuelles, y compris `20261211000000_add_password_
 | `users` | `deleted_at` | TEXT | NULL (suppression logique) |
 | `users` | `password_reset_token` | TEXT | NULL (aucune demande en cours) |
 | `users` | `password_reset_expires_at` | TEXT | NULL (expiration de la demande) |
+| `users` | `email_verified_at` | TEXT | NULL tant que l’adresse n’est pas vérifiée |
+| `users` | `pending_email` | TEXT | NULL ou nouvelle adresse en attente ; `email` reste inchangé |
+| `users` | `email_verification_token` | TEXT | NULL ou empreinte SHA-256 du jeton, index UNIQUE |
+| `users` | `email_verification_expires_at` | TEXT | NULL ou expiration du lien après une heure |
+| `password_reset_requests` | `id` | INTEGER | PK, AUTOINCREMENT |
+| `password_reset_requests` | `email_hash` | TEXT | NOT NULL, empreinte de l’adresse normalisée et du type de demande |
+| `password_reset_requests` | `requested_at` | INTEGER | NOT NULL, horodatage Unix |
 | `clients` | `id` | INTEGER | PK, AUTOINCREMENT |
 | `clients` | `name` | TEXT | NOT NULL |
 | `clients` | `email` | TEXT | UNIQUE (NULL autorisé) |
@@ -54,6 +61,8 @@ Schéma des migrations SQLite actuelles, y compris `20261211000000_add_password_
 | `order_lines` | `updated_at` | TEXT | NULL (géré par l'application) |
 
 ## Suppressions et données liées
+
+La migration de vérification marque les comptes préexistants comme vérifiés pour conserver leurs accès. Les nouvelles inscriptions doivent confirmer leur adresse. Les demandes de lien sont limitées à trois par adresse sur quinze minutes glissantes, avec des quotas distincts pour la réinitialisation et la vérification. L’index `(email_hash, requested_at)` sert au comptage ; les entrées expirées sont supprimées lors des demandes suivantes.
 
 L’archivage renseigne `deleted_at`. Les listes, recherches et sélections habituelles ignorent ces éléments ; les commandes existantes conservent les noms des clients, produits et auteurs archivés.
 

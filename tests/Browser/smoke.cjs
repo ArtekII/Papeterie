@@ -1,7 +1,7 @@
 'use strict';
 // Real Chrome, real HTTP app, disposable SQLite database; no npm dependencies.
 const { spawn } = require('node:child_process');
-const { mkdtempSync, mkdirSync, writeFileSync } = require('node:fs');
+const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const assert = require('node:assert/strict');
@@ -124,6 +124,42 @@ async function until(action, timeout = 12000) {
         }
     }
     console.log('PASS archive empty instructions, logout notice and mobile guest forms');
+    await navigate('/inscription');
+    await evaluate(`document.querySelector('[name=name]').value='Email Test';document.querySelector('[name=email]').value='verify@example.test';document.querySelector('[name=password]').value='verification-pass-123';document.querySelector('[name=password_confirmation]').value='verification-pass-123';document.querySelector('form[action="/inscription"]').requestSubmit()`);
+    await ready('/inscription/terminee');
+    let message = JSON.parse(readFileSync(join(temp, 'email-verification.json'), 'utf8'));
+    assert.equal(message.destinataire, 'verify@example.test');
+    const originalLink = new URL(message.lien).pathname;
+    await navigate('/connexion');
+    await evaluate(`document.querySelector('[name=email]').value='verify@example.test';document.querySelector('[name=password]').value='verification-pass-123';document.querySelector('form[action="/connexion"]').requestSubmit()`);
+    await ready('/email/verification');
+    await call('Page.navigate', { url: origin + '/clients' });
+    await ready('/email/verification');
+    await evaluate(`document.querySelector('form[action="/email/renvoyer"]').requestSubmit()`);
+    await ready('/email/verification');
+    await until(async () => JSON.parse(readFileSync(join(temp, 'email-verification.json'), 'utf8')).lien !== message.lien);
+    message = JSON.parse(readFileSync(join(temp, 'email-verification.json'), 'utf8'));
+    await navigate(originalLink);
+    assert.ok(await evaluate(`document.body.textContent.includes('invalide ou a expiré')`));
+    const verificationPath = new URL(message.lien).pathname;
+    await navigate(verificationPath);
+    await evaluate(`document.querySelector('form[action^="/email/confirmer/"]').requestSubmit()`);
+    await until(async () => await evaluate(`document.body.textContent.includes('Votre adresse e-mail est vérifiée')`));
+    await navigate('/clients');
+    await navigate('/compte');
+    await evaluate(`document.querySelector('#profile-email').value='changed@example.test';document.querySelector('#profile-current-password').value='verification-pass-123';document.querySelector('form[action="/compte"]').requestSubmit()`);
+    await ready('/compte');
+    await until(async () => await evaluate(`document.body.textContent.includes('Adresse en attente : changed@example.test')`));
+    assert.equal(await evaluate(`document.querySelector('#profile-email').value`), 'verify@example.test');
+    message = JSON.parse(readFileSync(join(temp, 'email-verification.json'), 'utf8'));
+    assert.equal(message.destinataire, 'changed@example.test');
+    assert.equal(JSON.parse(readFileSync(join(temp, 'email-changement-adresse.json'), 'utf8')).destinataire, 'verify@example.test');
+    await navigate(new URL(message.lien).pathname);
+    await evaluate(`document.querySelector('form[action^="/email/confirmer/"]').requestSubmit()`);
+    await until(async () => await evaluate(`document.body.textContent.includes('Votre adresse e-mail est vérifiée')`));
+    await navigate('/compte');
+    assert.equal(await evaluate(`document.querySelector('#profile-email').value`), 'changed@example.test');
+    console.log('PASS registration, blocked business access, resend, single-use confirmation and pending email change');
     assert.equal(errors.length, 0, errors.join('\n'));
     console.log('PASS generic 500 page, no technical details and no JavaScript exceptions');
     console.log('Screenshots: app/cache/browser-check/orders-{375,1280}.png');

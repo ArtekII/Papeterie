@@ -52,6 +52,12 @@ class PermissionMiddleware
             $this->session->delete('user_id');
         }
         $role = $user !== null ? $user->role : 'guest';
+        if ($user !== null && $user->email_verified_at === null
+            && strpos($this->permission, 'auth.') !== 0 && strpos($this->permission, 'profile.') !== 0) {
+            $this->app->response()->header('Location', $this->config->baseUrl() . 'email/verification');
+            $this->app->halt(303);
+            return false;
+        }
         if ($this->permissions->allows($role, $this->permission)) {
             return true;
         }

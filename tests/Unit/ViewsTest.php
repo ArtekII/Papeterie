@@ -54,6 +54,8 @@ class ViewsTest extends TestCase
             'orders/index.twig' => ['orders' => [], 'total' => 0, 'status_labels' => OrderWorkflow::LABELS,
                 'status' => null, 'date_from' => null, 'date_to' => null, 'q' => '', 'sort' => 'ordered_at', 'direction' => 'desc'],
             'auth/account.twig' => ['name' => 'Hery', 'email' => 'hery@papeterie.mg'],
+            'auth/verify_email.twig' => ['email' => 'hery@example.com', 'csrf_token' => 'token', 'email_verified' => false, 'notice' => '', 'error' => ''],
+            'auth/confirm_email.twig' => ['token' => str_repeat('a', 64), 'csrf_token' => 'token', 'valid_token' => true, 'error' => '', 'confirmed' => false],
             'errors/not_found.twig' => ['message' => 'Le client n° 9999 n’existe pas.', 'back_path' => 'clients', 'back_label' => 'Retour', 'section' => 'clients'],
             'welcome.twig' => [],
             'hello.twig' => ['name' => 'Hery'],
@@ -114,8 +116,23 @@ class ViewsTest extends TestCase
         self::assertStringNotContainsString('name="role"', $html);
         self::assertStringContainsString('src="/js/profile.js" nonce="nonce" defer', $html);
         preg_match_all('/<input[^>]+type="password"[^>]*>/', $html, $matches);
-        self::assertCount(3, $matches[0]);
+        self::assertCount(4, $matches[0]);
         foreach ($matches[0] as $input) self::assertStringNotContainsString('value=', $input);
+    }
+
+    public function testEmailVerificationViewsRenderSuccessErrorsAndUnverifiedProfile(): void
+    {
+        $html = $this->twig->render('auth/confirm_email.twig', $this->context('guest') + ['confirmed' => true]);
+        self::assertStringContainsString('Votre adresse e-mail est vérifiée', $html);
+        self::assertStringContainsString('href="/connexion"', $html);
+        $html = $this->twig->render('auth/confirm_email.twig', $this->context('guest') + ['confirmed' => false, 'valid_token' => false, 'error' => 'Lien <invalide>']);
+        self::assertStringContainsString('Lien &lt;invalide&gt;', $html);
+        self::assertStringNotContainsString('Confirmer mon adresse</button>', $html);
+        $html = $this->twig->render('auth/account.twig', $this->context() + [
+            'name' => 'Alice', 'email' => 'old@example.com', 'pending_email' => '<new@example.com>', 'email_verified' => false,
+        ]);
+        self::assertStringContainsString('Votre adresse n’est pas encore vérifiée', $html);
+        self::assertStringContainsString('&lt;new@example.com&gt;', $html);
     }
 
     public function testClientFormShowsSummaryAndFieldErrors(): void

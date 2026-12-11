@@ -28,6 +28,8 @@ class AuthControllerTest extends TestCase
     private $rendered = [];
     /** @var string */
     private $template = '';
+    /** @var \App\Utils\LocalEmail|null */
+    private $mail;
 
     protected function setUp(): void
     {
@@ -38,6 +40,9 @@ class AuthControllerTest extends TestCase
         $resetMigration = file_get_contents(__DIR__ . '/../../migrations/20261211000000_add_password_reset_columns.sql');
         self::assertIsString($resetMigration);
         $this->db->exec($resetMigration);
+        $verificationMigration = file_get_contents(__DIR__ . '/../../migrations/20261211000001_email_verification_and_request_limits.sql');
+        self::assertIsString($verificationMigration);
+        $this->db->exec($verificationMigration);
         $this->session = $this->createMock(Session::class);
         $values = ['registration_csrf' => 'valid-token'];
         $this->session->method('get')->willReturnCallback(static function (string $key) use (&$values) {
@@ -79,7 +84,10 @@ class AuthControllerTest extends TestCase
 
     private function controller(): AuthController
     {
-        return new AuthController($this->app, $this->db, $this->session, new Config(['app' => ['base_url' => '/shop']]));
+        $config = new Config(['app' => ['base_url' => '/shop']]);
+        $mail = $this->mail ?? new \App\Utils\LocalEmail($config);
+        return new AuthController($this->app, $this->db, $this->session, $config,
+            new \App\Utils\EmailRequestLimiter($this->db), new \App\Utils\EmailVerification($mail), $mail);
     }
 
     private function userCount(): int
@@ -236,6 +244,7 @@ class AuthControllerTest extends TestCase
     private function seedUser(): void
     {
         $this->submit();
+        $this->db->exec("UPDATE users SET email_verified_at = '2026-12-11 00:00:00'");
         $this->session->set('auth_csrf', 'login-token');
     }
 
@@ -587,6 +596,198 @@ class AuthControllerTest extends TestCase
         $this->session->set('user_id', 1);
     }
 
+    /** @param array<string, mixed> $data */
+    private function emailAction(string $action, array $data = [], ?string $token = null): void
+    {
+        $this->response->status(200);
+        $request = $this->getMockBuilder(Request::class)->disableOriginalConstructor()->getMock();
+        $request->data = new \flight\util\Collection($data + ['csrf_token' => $this->session->get('auth_csrf')]);
+        $this->app->map('request', static function () use ($request): Request { return $request; });
+        if ($token === null) $this->controller()->$action();
+        else $this->controller()->$action($token);
+    }
+
+    public function testRegistrationVerificationResendAndConfirmationAreComplete(): void
+    {
+        $messages = [];
+        $mail = $this->getMockBuilder(\App\Utils\LocalEmail::class)
+            ->setConstructorArgs([new Config(['app' => ['base_url' => '/shop']])])->onlyMethods(['send'])->getMock();
+        $mail->method('send')->willReturnCallback(static function (string $kind, array $message) use (&$messages): void { $messages[$kind] = $message; });
+        $this->mail = $mail;
+        $this->submit();
+        self::assertNull($this->db->fetchField('SELECT email_verified_at FROM users'));
+        self::assertSame('alice@example.com', $messages['verification']['destinataire']);
+        $first = basename($messages['verification']['lien']);
+        self::assertSame(64, strlen($first));
+        self::assertSame(hash('sha256', $first), $this->db->fetchField('SELECT email_verification_token FROM users'));
+        $this->session->set('auth_csrf', 'login-token');
+        $this->login();
+        self::assertSame('/shop/email/verification', $this->response->getHeader('Location'));
+        $this->emailAction('verificationPage');
+        self::assertFalse($this->rendered['email_verified']);
+        $this->emailAction('resendVerification', ['csrf_token' => 'wrong']);
+        self::assertSame(403, $this->response->status());
+        $this->emailAction('resendVerification');
+        self::assertSame(303, $this->response->status());
+        $second = basename($messages['verification']['lien']);
+        self::assertNotSame($first, $second);
+        self::assertNull((new \App\Model\User($this->db))->activeByEmailVerificationToken($first));
+        $this->emailAction('showEmailConfirmation', [], $second);
+        self::assertTrue($this->rendered['valid_token']);
+        self::assertNull($this->db->fetchField('SELECT email_verified_at FROM users'), 'GET must not consume a link.');
+        $this->emailAction('confirmEmail', ['csrf_token' => []], $second);
+        self::assertSame(403, $this->response->status());
+        $this->emailAction('confirmEmail', [], $second);
+        self::assertTrue($this->rendered['confirmed']);
+        self::assertNotNull($this->db->fetchField('SELECT email_verified_at FROM users'));
+        self::assertNull($this->db->fetchField('SELECT email_verification_token FROM users'));
+        self::assertNull($this->db->fetchField('SELECT email_verification_expires_at FROM users'));
+        self::assertNull($this->session->get('auth_csrf'));
+        $this->emailAction('showEmailConfirmation', [], $second);
+        self::assertSame(400, $this->response->status());
+        $this->emailAction('confirmEmail', [], $second);
+        self::assertSame(400, $this->response->status());
+    }
+
+    public function testEmailChangeRequiresPasswordAndKeepsOldEmailUntilConfirmation(): void
+    {
+        $this->authenticateForProfile();
+        $this->submitAccount('updateProfile', ['name' => 'Alice', 'email' => 'new@example.com']);
+        self::assertSame(422, $this->response->status());
+        self::assertArrayHasKey('current_password', $this->rendered['profile_errors']);
+        self::assertNull($this->db->fetchField('SELECT pending_email FROM users'));
+        $this->submitAccount('updateProfile', ['name' => 'Alice', 'email' => 'new@example.com', 'current_password' => 'long-password-123']);
+        self::assertSame(303, $this->response->status());
+        self::assertSame('alice@example.com', $this->db->fetchField('SELECT email FROM users'));
+        self::assertSame('new@example.com', $this->db->fetchField('SELECT pending_email FROM users'));
+        self::assertNotNull((new \App\Model\User($this->db))->activeByEmail('alice@example.com'));
+        self::assertNull((new \App\Model\User($this->db))->activeByEmail('new@example.com'));
+        $token = str_repeat('b', 64);
+        $this->db->runQuery('UPDATE users SET email_verification_token = ?, password_reset_token = ?', [hash('sha256', $token), 'old-reset']);
+        $this->session->delete('user_id');
+        $this->emailAction('confirmEmail', [], $token);
+        self::assertSame('new@example.com', $this->db->fetchField('SELECT email FROM users'));
+        self::assertNull($this->db->fetchField('SELECT pending_email FROM users'));
+        self::assertNull($this->db->fetchField('SELECT password_reset_token FROM users'));
+        self::assertNull($this->session->get('user_id'), 'An email link must not log in its owner.');
+        self::assertNull((new \App\Model\User($this->db))->activeByEmail('alice@example.com'));
+        self::assertNotNull((new \App\Model\User($this->db))->activeByEmail('new@example.com'));
+    }
+
+    public function testVerificationResendIsLimitedAndGuestsCannotRequestIt(): void
+    {
+        $this->emailAction('resendVerification');
+        self::assertSame('/shop/connexion', $this->response->getHeader('Location'));
+        $this->submit();
+        $this->session->set('user_id', 1);
+        $this->emailAction('verificationPage');
+        $this->emailAction('resendVerification');
+        $this->emailAction('resendVerification');
+        $previous = $this->db->fetchField('SELECT email_verification_token FROM users');
+        $this->emailAction('resendVerification');
+        self::assertSame(429, $this->response->status());
+        self::assertGreaterThan(0, (int) $this->response->getHeader('Retry-After'));
+        self::assertSame($previous, $this->db->fetchField('SELECT email_verification_token FROM users'));
+    }
+
+    public function testResetRequestsAreLimitedBeforeAccountLookupAndInvalidFormsDoNotCount(): void
+    {
+        $this->session->set('auth_csrf', 'login-token');
+        $this->submitResetLinkRequest(['csrf_token' => 'wrong']);
+        $this->submitResetLinkRequest(['email' => 'bad']);
+        self::assertSame(0, (int) $this->db->fetchField('SELECT COUNT(*) FROM password_reset_requests'));
+        for ($i = 0; $i < 3; $i++) $this->submitResetLinkRequest(['email' => ' UNKNOWN@EXAMPLE.COM ']);
+        self::assertSame(200, $this->response->status());
+        // A new controller and CSRF session token share the same database quota.
+        $this->session->set('auth_csrf', 'another-session');
+        $this->submitResetLinkRequest(['email' => 'unknown@example.com', 'csrf_token' => 'another-session']);
+        self::assertSame(429, $this->response->status());
+        self::assertSame(3, (int) $this->db->fetchField('SELECT COUNT(*) FROM password_reset_requests'));
+        self::assertGreaterThan(0, (int) $this->response->getHeader('Retry-After'));
+    }
+
+    public function testVerificationTokensExpireAndAreConsumedAtomically(): void
+    {
+        $this->seedUser();
+        $token = str_repeat('a', 64);
+        foreach ([
+            ['email_verification_expires_at', date('Y-m-d H:i:s', time() - 1)],
+            ['email_verification_expires_at', null],
+            ['email_verification_expires_at', '2026-99-99 00:00:00'],
+            ['email_verification_token', hash('sha256', str_repeat('b', 64))],
+            ['deleted_at', '2026-12-11'],
+        ] as [$column, $value]) {
+            $this->db->runQuery('UPDATE users SET email_verification_token = ?, email_verification_expires_at = ?, deleted_at = NULL',
+                [hash('sha256', $token), date('Y-m-d H:i:s', time() + 3600)]);
+            $loaded = (new \App\Model\User($this->db))->activeByEmailVerificationToken($token);
+            self::assertNotNull($loaded);
+            $this->db->runQuery('UPDATE users SET ' . $column . ' = ?', [$value]);
+            self::assertNull((new \App\Model\User($this->db))->activeByEmailVerificationToken($token));
+            self::assertFalse($loaded->confirmEmail($token));
+        }
+        $this->db->runQuery('UPDATE users SET email_verification_token = ?, email_verification_expires_at = ?, deleted_at = NULL',
+            [hash('sha256', $token), date('Y-m-d H:i:s', time() + 3600)]);
+        $first = (new \App\Model\User($this->db))->activeByEmailVerificationToken($token);
+        $second = (new \App\Model\User($this->db))->activeByEmailVerificationToken($token);
+        self::assertNotNull($first);
+        self::assertNotNull($second);
+        self::assertTrue($first->confirmEmail($token));
+        self::assertFalse($second->confirmEmail($token));
+        self::assertNull((new \App\Model\User($this->db))->activeByEmailVerificationToken('../bad'));
+    }
+
+    public function testEmailBecomingUnavailableBeforeConfirmationDoesNotReplaceTheOriginal(): void
+    {
+        $this->authenticateForProfile();
+        $this->submitAccount('updateProfile', ['name' => 'Alice', 'email' => 'reserved@example.com', 'current_password' => 'long-password-123']);
+        $token = str_repeat('a', 64);
+        $this->db->runQuery('UPDATE users SET email_verification_token = ?', [hash('sha256', $token)]);
+        $this->db->exec("INSERT INTO users (name, email, password_hash) VALUES ('Other', 'reserved@example.com', 'unused')");
+        $this->emailAction('confirmEmail', [], $token);
+        self::assertSame(409, $this->response->status());
+        self::assertSame('alice@example.com', $this->db->fetchField('SELECT email FROM users WHERE id = 1'));
+        self::assertNotNull($this->db->fetchField('SELECT email_verification_token FROM users WHERE id = 1'));
+    }
+
+    public function testRequestQuotaUsesARollingWindowAndSeparatePurposes(): void
+    {
+        $first = new \App\Utils\EmailRequestLimiter($this->db);
+        $second = new \App\Utils\EmailRequestLimiter($this->db);
+        self::assertSame(0, $first->request('alice@example.com', 'reset', 1000));
+        self::assertSame(0, $second->request(' ALICE@EXAMPLE.COM ', 'reset', 1100));
+        self::assertSame(0, $first->request('alice@example.com', 'reset', 1200));
+        self::assertSame(600, $second->request('alice@example.com', 'reset', 1300));
+        self::assertSame(0, $second->request('alice@example.com', 'verification', 1300));
+        self::assertSame(0, $first->request('other@example.com', 'reset', 1300));
+        self::assertSame(1, $first->request('alice@example.com', 'reset', 1899));
+        self::assertSame(0, $first->request('alice@example.com', 'reset', 1900));
+        self::assertSame(100, $second->request('alice@example.com', 'reset', 1900));
+        self::assertSame(0, $second->request('alice@example.com', 'reset', 2000));
+    }
+
+    public function testRequestQuotaIsSharedByIndependentDatabaseConnections(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'papeterie-quota-');
+        self::assertIsString($path);
+        try {
+            $firstDb = new SimplePdo('sqlite:' . $path);
+            $secondDb = new SimplePdo('sqlite:' . $path);
+            $sql = file_get_contents(__DIR__ . '/../../schema.sql');
+            self::assertIsString($sql);
+            $firstDb->exec($sql);
+            $first = new \App\Utils\EmailRequestLimiter($firstDb);
+            $second = new \App\Utils\EmailRequestLimiter($secondDb);
+            self::assertSame(0, $first->request('shared@example.com', 'reset', 1000));
+            self::assertSame(0, $second->request('shared@example.com', 'reset', 1000));
+            self::assertSame(0, $first->request('shared@example.com', 'reset', 1000));
+            self::assertSame(900, $second->request('shared@example.com', 'reset', 1000));
+            self::assertSame(3, (int) $secondDb->fetchField('SELECT COUNT(*) FROM password_reset_requests'));
+        } finally {
+            unset($first, $second, $firstDb, $secondDb);
+            unlink($path);
+        }
+    }
+
     public function testProfileUpdatesOnlyTheSessionAccountAndAllowedFields(): void
     {
         $this->authenticateForProfile();
@@ -594,13 +795,14 @@ class AuthControllerTest extends TestCase
             ['Other', 'other@example.com', 'unchanged', 'admin']);
         $hash = $this->db->fetchField('SELECT password_hash FROM users WHERE id = 1');
         $this->submitAccount('updateProfile', ['name' => ' Alice Updated ', 'email' => ' NEW@EXAMPLE.COM ',
-            'id' => 2, 'user_id' => 2, 'password_hash' => 'injected', 'deleted_at' => '2026-12-11']);
+            'current_password' => 'long-password-123', 'id' => 2, 'user_id' => 2, 'password_hash' => 'injected', 'deleted_at' => '2026-12-11']);
         self::assertSame(303, $this->response->status());
         self::assertSame('/shop/compte', $this->response->getHeader('Location'));
         $row = $this->db->fetchRow('SELECT * FROM users WHERE id = 1');
         self::assertNotNull($row);
         self::assertSame('Alice Updated', $row['name']);
-        self::assertSame('new@example.com', $row['email']);
+        self::assertSame('alice@example.com', $row['email']);
+        self::assertSame('new@example.com', $row['pending_email']);
         self::assertSame('user', $row['role']);
         self::assertSame($hash, $row['password_hash']);
         self::assertNull($row['deleted_at']);
@@ -712,12 +914,15 @@ class AuthControllerTest extends TestCase
     public function testPasswordChangeRotatesSessionAndOnlyChangesThePassword(): void
     {
         $this->authenticateForProfile();
+        $this->db->exec("UPDATE users SET pending_email = 'unwanted@example.com', email_verification_token = 'unused', email_verification_expires_at = '2099-01-01 00:00:00'");
         $this->session->expects($this->once())->method('regenerate')->with(true)->willReturnSelf();
         $this->submitAccount('changePassword', ['current_password' => 'long-password-123', 'password' => 'new-password-456',
             'password_confirmation' => 'new-password-456', 'name' => 'Injected', 'id' => 2]);
         self::assertSame(303, $this->response->status());
         self::assertSame(1, $this->session->get('user_id'));
         self::assertNull($this->session->get('auth_csrf'));
+        self::assertNull($this->db->fetchField('SELECT pending_email FROM users'));
+        self::assertNull($this->db->fetchField('SELECT email_verification_token FROM users'));
         $hash = (string) $this->db->fetchField('SELECT password_hash FROM users');
         self::assertTrue(password_verify('new-password-456', $hash));
         self::assertFalse(password_verify('long-password-123', $hash));

@@ -24,6 +24,7 @@ final class Config
      */
     public const ENV_MAP = [
         'APP_ENV' => 'app.env',
+        'APP_URL' => 'app.url',
         'APP_DEBUG' => 'app.debug',
         'FLIGHT_BASE_URL' => 'app.base_url',
         'APP_TIMEZONE' => 'app.timezone',

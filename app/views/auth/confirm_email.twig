@@ -1,0 +1,21 @@
+{% extends 'layout.twig' %}
+{% block title %}Confirmer mon adresse — Papeterie{% endblock %}
+{% block body %}
+<section class="card">
+    <h1>Confirmation de l’adresse e-mail</h1>
+    {% if confirmed|default(false) %}
+        <div class="alert success" role="status">Votre adresse e-mail est vérifiée. Si vous avez changé d’adresse, utilisez désormais la nouvelle pour vous connecter.</div>
+        <a class="button primary" href="{{ base_url }}{{ authenticated ? 'compte' : 'connexion' }}">Continuer</a>
+    {% else %}
+        {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+        {% if valid_token %}
+            <p>Confirmez cette adresse pour terminer sa vérification.</p>
+            <form method="post" action="{{ base_url }}email/confirmer/{{ token|url_encode }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="button primary" type="submit">Confirmer mon adresse</button>
+            </form>
+        {% endif %}
+        <p><a href="{{ base_url }}{{ authenticated ? 'email/verification' : 'connexion' }}">{{ authenticated ? 'Demander un nouveau lien' : 'Se connecter pour demander un nouveau lien' }}</a></p>
+    {% endif %}
+</section>
+{% endblock %}

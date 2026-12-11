@@ -71,7 +71,21 @@ Ces comptes sont réservés au développement local.
 ## Fichiers SQL
 
 - `migrations/` : référence utilisée par `php runway migrate`, avec historique.
-- [schema.sql](schema.sql) : copie du schéma métier SQLite actuel, avec les six tables.
-- [seed.sql](seed.sql) : copie des données de démonstration de la migration de seed.
+- [schema.sql](schema.sql) : schéma SQLite actuel, avec les six tables métier et le suivi des demandes de lien.
+- [seed.sql](seed.sql) : données de démonstration avec leurs adresses déjà vérifiées.
 - [schema.md](schema.md) : description des champs et règles de suppression.
+
+## Vérification e-mail et réinitialisation
+
+Après cette mise à jour, lancer `php runway migrate` pour ajouter les champs de vérification et la table de limitation. Les comptes déjà présents sont marqués comme vérifiés ; les nouvelles inscriptions doivent confirmer leur adresse avant d’accéder aux clients, produits, commandes et archives. Le profil, le renvoi du lien et la déconnexion restent accessibles.
+
+L’envoi est **simulé en développement** (`app.env = development`) : ouvrir `app/log/email-verification.json` pour récupérer le dernier lien de vérification, ou `app/log/email-reinitialisation.json` pour la réinitialisation. Ouvrir le lien de vérification puis cliquer sur **Confirmer mon adresse**. Les liens de vérification expirent après une heure et sont à usage unique ; un renvoi invalide le précédent lien. Le dossier `app/log` est créé si nécessaire et n’est pas public.
+
+Les liens utilisent `APP_URL` (par défaut `http://localhost:8000`, sans chemin), puis `FLIGHT_BASE_URL` si l’application est dans un sous-dossier. Aucun e-mail réel n’est envoyé : un transport de messagerie devra être configuré pour la production.
+
+Dans le profil, saisir la nouvelle adresse et le mot de passe actuel. L’ancienne adresse reste l’identifiant de connexion jusqu’à la confirmation de la nouvelle. `email-changement-adresse.json` simule la notification à l’ancienne adresse. Si la nouvelle adresse est prise entre-temps, la confirmation échoue sans remplacer l’ancienne.
+
+Les demandes de réinitialisation sont limitées à **3 par adresse sur 15 minutes glissantes**, même pour une adresse inconnue ou un compte archivé. La quatrième retourne HTTP 429 avec `Retry-After`. Les liens de vérification utilisent un quota distinct identique, partagé entre inscription, renvoi et changement d’adresse. Les formulaires invalides ne consomment pas le quota.
+
+Vérification rapide : créer un compte, constater le blocage de `/clients`, confirmer le lien simulé, puis accéder à `/clients`. Tester ensuite un changement d’adresse et vérifier que l’ancien e-mail fonctionne jusqu’à confirmation. `composer check` couvre également les liens expirés, les réutilisations, les conflits d’adresse et les quotas.
 
