@@ -43,18 +43,44 @@ class ProductController
         $search = is_string($rawSearch) ? trim($rawSearch) : '';
         $search = mb_substr($search, 0, 100);
 
+        $rawCategory = $this->app->request()->query['category_id'] ?? '';
+
+        $categoryId = filter_var(
+            $rawCategory,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+
+        $categoryId = $categoryId === false ? null : $categoryId;
+
+        $rawSort = $this->app->request()->query['sort'] ?? 'id';
+
+        $sort = is_string($rawSort)
+            && array_key_exists($rawSort, Product::SORT_COLUMNS)
+            ? $rawSort
+            : 'id';
+
+        $rawDirection = $this->app->request()->query['direction'] ?? 'desc';
+        $direction = $rawDirection === 'asc' ? 'asc' : 'desc';
+
         $page = (int) ($this->app->request()->query['page'] ?? 1);
         if ($page < 1) {
             $page = 1;
         }
 
-        $total = $this->products()->countActive($search);
+        $total = $this->products()->countActive($search, $categoryId);
         $totalPages = max(1, (int) ceil($total / self::PER_PAGE));
         if ($page > $totalPages) {
             $page = $totalPages;
         }
         $offset = ($page - 1) * self::PER_PAGE;
-        $products = $this->products()->activePage(self::PER_PAGE, $offset, $search);
+        $products = $this->products()->activePage(
+            self::PER_PAGE, 
+            $offset, 
+            $search, 
+            $categoryId, 
+            $sort, 
+            $direction);
 
         $this->app->render('products/index', [
             'q' => $search,
@@ -65,6 +91,10 @@ class ProductController
             'first' => $total === 0 ? 0 : $offset + 1,
             'last' => min($offset + self::PER_PAGE, $total),
             'flash' => $this->pullFlash(),
+            'categories' => $this->activeCategories(),
+            'category_id' => $categoryId,
+            'sort' => $sort,
+            'direction' => $direction,
         ]);
     }
 

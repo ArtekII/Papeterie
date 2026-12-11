@@ -230,4 +230,45 @@ class ProductControllerTest extends TestCase
             self::assertStringContainsString('Ecriture', $html, $template . ' (product 2 has no description)');
         }
     }
+
+    public function testIndexCombinesSearchAndCategory(): void
+{
+    $this->db->exec(
+        "UPDATE products SET description = 'Compatible stylo'
+         WHERE name = 'Cahier 96 pages'"
+    );
+
+    $this->request(['q' => 'stylo', 'category_id' => '1'], []);
+    $this->controller()->index();
+
+    self::assertSame(1, $this->rendered['total']);
+    self::assertSame(
+        ['Stylo bleu'],
+        array_column($this->rendered['products'], 'name')
+    );
+}
+
+public function testIndexSortsBeforePagination(): void
+{
+    for ($i = 1; $i <= 11; $i++) {
+        $this->db->exec(
+            "INSERT INTO products (category_id, name, price, stock)
+             VALUES (1, 'Produit $i', $i, 1)"
+        );
+    }
+
+    $this->request([
+        'sort' => 'price',
+        'direction' => 'asc',
+        'page' => '2',
+    ], []);
+
+    $this->controller()->index();
+
+    self::assertSame(13, $this->rendered['total']);
+    self::assertSame(
+        ['Produit 11', 'Stylo bleu', 'Cahier 96 pages'],
+        array_column($this->rendered['products'], 'name')
+    );
+}
 }

@@ -30,15 +30,27 @@ class Product extends ActiveRecord
         parent::__construct($db, 'products', ['timestamps' => true]);
     }
 
+    public const SORT_COLUMNS = [
+        'id' => 'products.id',
+        'name' => 'LOWER(products.name)',
+        'category' => 'LOWER(categories.name)',
+        'price' => 'products.price',
+        'stock' => 'products.stock',
+    ];
+
     public function activeById(int $id): ?self
     {
         $this->isNull('deleted_at')->find($id);
         return $this->isHydrated() ? $this : null;
     }
 
-    private function filterActive(string $search): self
+    private function filterActive(string $search, ?int $categoryId): self
     {
         $this->isNull('deleted_at');
+
+        if ($categoryId !== null) {
+            $this->eq('category_id', $categoryId);
+        }
 
         if ($search !== '') {
             $pattern = '%' . $search . '%';
@@ -74,9 +86,9 @@ class Product extends ActiveRecord
         return $products;
     }
 
-    public function countActive(string $search = ''): int
+    public function countActive(string $search = '', ?int $categoryId = null): int
     {
-        return $this->filterActive($search)->count();
+        return $this->filterActive($search, $categoryId)->count();
     }
 
     /**
@@ -84,11 +96,16 @@ class Product extends ActiveRecord
      *
      * @return list<self>
      */
-    public function activePage(int $limit, int $offset, string $search = ''): array {
+    public function activePage(int $limit, int $offset, string $search = '', ?int $categoryId = null, string $sort = 'id', string $direction = 'desc'): array {
+        $column = self::SORT_COLUMNS[$sort] ?? self::SORT_COLUMNS['id'];
+        $sqlDirection = $direction === 'asc' ? 'ASC' : 'DESC';
+        
+        $order = $column . ' ' . $sqlDirection;
+        
         /** @var list<self> $products */
         $products = $this->withCategory()
-            ->filterActive($search)
-            ->order('products.id DESC')
+            ->filterActive($search, $categoryId)
+            ->order($order)
             ->limit($limit)
             ->offset($offset)
             ->findAll();
