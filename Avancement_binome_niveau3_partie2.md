@@ -101,12 +101,31 @@ SELECT COUNT(*) FROM orders WHERE deleted_at IS NULL AND status = 'validated' AN
 | Table des préférences (par exemple `UserPreference`) ajoutée au schéma | [x] | 2026-12-14 | … |
 | Choix de la langue (au moins deux langues pour les libellés principaux) | [x] | … | … |
 | Activation et désactivation des notifications | [x] | … | … |
-| Préférences enregistrées côté serveur | [ ] | … | … |
-| Préférences retrouvées après déconnexion puis connexion depuis un autre navigateur | [ ] | … | … |
+| Préférences enregistrées côté serveur | [x] | … | … |
+| Préférences retrouvées après déconnexion puis connexion depuis un autre navigateur | [x] | … | … |
+
+---
 
 **Organisation retenue pour les textes traduits (fichiers de langue, tableau, autre) et justification :**
 
-…
+**Portée de la traduction :** Le choix "coquille + titres/boutons principaux" a été retenu. Cela signifie que seuls les principaux repères linguistiques ont été traduits, sans couvrir l'intégralité du contenu de l'application.
+
+**Ce qui est traduit :**
+- **Coquille (layout/nav) :** libellés de navigation, rôles, déconnexion, statut de chargement, fil d'Ariane, titre `<html lang>`, icônes d'alerte.
+- **Titres et en-têtes de page (`block title` / `block heading`) :** accueil, clients, produits, commandes, archives, comptes, préférences, erreurs 404/500, pages d'authentification (connexion, mot de passe oublié, etc.).
+- **Boutons principaux :** "Enregistrer", "Créer", "Nouvelle commande", "Voir les...", "Se connecter", "Se déconnecter", "Appliquer", "Filtrer", "Afficher", "Réinitialiser", "Archiver", "Supprimer", "Valider", "Marquer comme livrée", "Annuler".
+- **Alertes du tableau de bord :** "Stock bas", "Commandes en retard" (avec pluriel dynamique).
+
+**Ce qui reste en français (documenté comme limite) :**
+- Libelles de champs de formulaire, aides contextuelles, messages de validation.
+- Statuts metier (status de commande, rôle utilisateur dans les tableaux).
+- En tetes de tableaux et légendes.
+- Pages d'authentification pour les invités (aucune préférence utilisateur chargée, donc toujours en français).
+- Tableaux de bord métriques et indicateurs chiffrés.
+
+**Justification de ce choix :** Cette portée limitée a ete retenue pour minimiser l'impact sur les templates et les tests existants, tout offrant une visibilité claire de l'interface lorsque la langue change. La totalité des textes pourrait être traduite dans un futur lot, mais cela aurait requis la mise a jour de nombreux fichiers de template et aurait probablement réintroduit les difficultes de test rencontrées précédemment (38 erreurs PHPUnit liées à la fonction `t()` dans les environnements de test Twig).
+
+**Fichiers de langue :** `app/lang/fr.php` et `app/lang/en.php` contenant les mêmes clés hiérarchiques (nav, role, common, page, preferences, alerts). La fallback est assurée : clé inconnue → repli français → clé brute.
 
 ---
 
