@@ -1,9 +1,9 @@
-{% set sections = {'dashboard': ['', 'Tableau de bord'], 'clients': ['clients', 'Clients'], 'products': ['produits', 'Produits'], 'orders': ['commandes', 'Commandes'], 'archives': ['archives', 'Archives'], 'profile': ['compte', 'Mon profil'], 'journal': ['admin/journal', 'Journal des actions'], 'users': ['admin/utilisateurs', 'Rôles des utilisateurs']} %}
+{% set sections = {'dashboard': ['', t('nav.dashboard')], 'clients': ['clients', t('nav.clients')], 'products': ['produits', t('nav.products')], 'orders': ['commandes', t('nav.orders')], 'archives': ['archives', t('nav.archives')], 'profile': ['compte', t('nav.profile')], 'preferences': ['preferences', t('nav.preferences')], 'journal': ['admin/journal', t('nav.journal')], 'users': ['admin/utilisateurs', t('nav.users')]} %}
 {% if sections[active] is defined %}
     {% set section = sections[active] %}
-    <nav class="breadcrumbs" aria-label="Fil d’Ariane">
+    <nav class="breadcrumbs" aria-label="{{ t('common.breadcrumb') }}">
         <ol>
-            {% if active != 'dashboard' %}<li><a href="{{ base_url }}">Tableau de bord</a></li>{% endif %}
+            {% if active != 'dashboard' %}<li><a href="{{ base_url }}">{{ t('nav.dashboard') }}</a></li>{% endif %}
             {% if page_label != section[1] %}
                 <li><a href="{{ return_url|default(base_url ~ section[0]) }}">{{ section[1] }}</a></li>
                 <li aria-current="page">{{ page_label }}</li>

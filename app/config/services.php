@@ -22,7 +22,9 @@ use App\Utils\Permissions;
 use App\Utils\OrderCreator;
 use App\Utils\OrderWorkflow;
 use App\Utils\ArchiveManager;
+use App\Utils\Translator;
 use App\Model\User;
+use App\Model\UserPreference;
 use Dice\Dice;
 use flight\database\SimplePdo;
 use flight\Engine;
@@ -30,6 +32,7 @@ use flight\Session;
 use Tracy\Debugger;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
+use Twig\TwigFunction;
 
 // Runway loads config.php then services.php for config:get/set. No Engine yet.
 if (!isset($app) || !($app instanceof Engine) || !($config instanceof Config)) {
@@ -79,8 +82,14 @@ $twig = new Environment($loader, [
     'auto_reload' => $config->isDebug(),
 ]);
 
+$translator = new Translator($projectRoot . $ds . 'app' . $ds . 'lang');
+$twig->addFunction(new TwigFunction('t', function (string $key, array $params = []) use ($translator): string {
+    return $translator->trans($key, $params);
+}));
+
 $twig->addGlobal('csp_nonce', $nonce);
 $twig->addGlobal('app_env', $config->env());
+$twig->addGlobal('language', Translator::DEFAULT_LOCALE);
 // Always trailing slash so {{ base_url }}posts joins correctly under subpaths
 $twig->addGlobal('base_url', $config->baseUrl());
 
@@ -104,7 +113,7 @@ $session = new Session($sessionOptions);
 $permissions = new Permissions();
 
 // Map Flight render → Twig (single documented view path)
-$app->map('render', function (string $template, array $data = []) use ($app, $twig, $session, $db, $permissions, $config) {
+$app->map('render', function (string $template, array $data = []) use ($app, $twig, $session, $db, $permissions, $config, $translator) {
     // Allow "welcome" or "welcome.twig"
     if (substr($template, -5) !== '.twig') {
         $template .= '.twig';
@@ -135,6 +144,16 @@ $app->map('render', function (string $template, array $data = []) use ($app, $tw
     $data['current_user'] = $user !== null ? ['name' => $user->name, 'role' => $user->role] : null;
     $data['logout_csrf'] = $token;
     $data['form_csrf'] = $token;
+
+    $language = Translator::DEFAULT_LOCALE;
+    if ($user !== null && $db instanceof SimplePdo) {
+        $preference = (new UserPreference($db))->findByUserId((int) $user->id);
+        if ($preference !== null) {
+            $language = $preference->language();
+        }
+    }
+    $data['language'] = $language;
+    $translator->setLocale($language);
     $sections = ['clients' => 'clients', 'products' => 'produits', 'orders' => 'commandes', 'archives' => 'archives'];
     $section = $sections[explode('/', $template)[0]] ?? null;
     if ($authenticated && $section !== null) {
@@ -183,6 +202,7 @@ $substitutions = [
     Environment::class => $twig,
     Session::class => $session,
     Permissions::class => $permissions,
+    Translator::class => $translator,
 ];
 
 if ($db instanceof SimplePdo) {
@@ -198,6 +218,7 @@ $container = $container->addRule(Config::class, ['shared' => true]);
 $container = $container->addRule(Environment::class, ['shared' => true]);
 $container = $container->addRule(Session::class, ['shared' => true]);
 $container = $container->addRule(Permissions::class, ['shared' => true]);
+$container = $container->addRule(Translator::class, ['shared' => true]);
 $container = $container->addRule(OrderCreator::class, ['shared' => true]);
 $container = $container->addRule(OrderWorkflow::class, ['shared' => true]);
 $container = $container->addRule(\App\Utils\Dashboard::class, ['shared' => true]);
