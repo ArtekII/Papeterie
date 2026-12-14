@@ -14,6 +14,7 @@ use App\Controller\OrderController;
 use App\Controller\HomeController;
 use App\Controller\ProductController;
 use App\Controller\AuthController;
+use App\Controller\PreferencesController;
 use App\Controller\ArchiveController;
 use App\Controller\AdminController;
 use App\Middleware\AuthMiddleware;
@@ -40,6 +41,8 @@ $router->group('', function (Router $router) use ($guard) {
         $router->get('/email/verification', [AuthController::class, 'verificationPage']);
         $router->post('/email/renvoyer', [AuthController::class, 'resendVerification']);
         $router->get('/compte', [AuthController::class, 'account']);
+        $router->get('/preferences', [PreferencesController::class, 'index'])->addMiddleware($guard->requiring('profile.update'));
+        $router->post('/preferences', [PreferencesController::class, 'save'])->addMiddleware($guard->requiring('profile.update'));
         $router->get('/admin/journal', [AdminController::class, 'journal'])->addMiddleware($guard->requiring('audit.view'));
         $router->get('/admin/utilisateurs', [AdminController::class, 'users'])->addMiddleware($guard->requiring('roles.assign'));
         $router->post('/admin/utilisateurs/@id:[0-9]+/role', [AdminController::class, 'changeRole'])->addMiddleware($guard->requiring('roles.assign'));

@@ -431,7 +431,7 @@ class OrderControllerTest extends TestCase
         $this->controller(2)->show('1');
         self::assertSame(['validated', 'delivered'], array_column($this->rendered['status_history'], 'new_status'));
         self::assertSame(['Vendeur', 'Hery'], array_column($this->rendered['status_history'], 'user_name'));
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $html = $twig->render('orders/show.twig', $this->rendered + ['base_url' => '/', 'csp_nonce' => 'nonce', 'authenticated' => false, 'form_csrf' => 'csrf', 'permissions' => []]);
         self::assertStringContainsString('Historique des statuts', $html);
         self::assertStringContainsString('11/12/2026 10:00:00', $html);
@@ -539,7 +539,7 @@ class OrderControllerTest extends TestCase
 
     public function testStatusErrorsAreRenderedBesideAvailableActionsAndRemainVisibleForFinalOrders(): void
     {
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $globals = ['base_url' => '/', 'csp_nonce' => 'n', 'authenticated' => true, 'logout_csrf' => 't', 'form_csrf' => 't',
             'permissions' => (new Permissions())->forRole('user'), 'current_user' => null];
         foreach (['draft' => 'delivered', 'cancelled' => 'validated'] as $status => $target) {
@@ -566,7 +566,7 @@ class OrderControllerTest extends TestCase
 
     public function testControllerOutputRendersInTheRealTemplates(): void
     {
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $globals = ['base_url' => '/', 'csp_nonce' => 'n', 'authenticated' => true, 'logout_csrf' => 't', 'form_csrf' => 't',
             'permissions' => (new Permissions())->forRole('manager'), 'current_user' => null];
         $pages = [['index', [], 'orders/index'], ['show', ['1'], 'orders/show'], ['show', ['2'], 'orders/show'],

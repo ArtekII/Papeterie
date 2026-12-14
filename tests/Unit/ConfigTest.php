@@ -59,6 +59,28 @@ class ConfigTest extends TestCase
         $this->assertArrayNotHasKey('IGNORED_VAR', $config->all());
     }
 
+    public function testLowStockThresholdEnvIsCastToInteger(): void
+    {
+        $file = ['dashboard' => ['low_stock_threshold' => 10]];
+
+        $merged = Config::mergeEnv($file, ['DASHBOARD_LOW_STOCK_THRESHOLD' => '5']);
+        self::assertSame(5, (new Config($merged))->get('dashboard.low_stock_threshold'));
+
+        $merged = Config::mergeEnv($file, ['DASHBOARD_LOW_STOCK_THRESHOLD' => '']);
+        self::assertSame(10, (new Config($merged))->get('dashboard.low_stock_threshold'));
+    }
+
+    public function testLateOrderDaysEnvIsCastToInteger(): void
+    {
+        $file = ['dashboard' => ['late_order_days' => 7]];
+
+        $merged = Config::mergeEnv($file, ['DASHBOARD_LATE_ORDER_DAYS' => '3']);
+        self::assertSame(3, (new Config($merged))->get('dashboard.late_order_days'));
+
+        $merged = Config::mergeEnv($file, ['DASHBOARD_LATE_ORDER_DAYS' => '']);
+        self::assertSame(7, (new Config($merged))->get('dashboard.late_order_days'));
+    }
+
     public function testMergeEnvIgnoresEmptyValues(): void
     {
         $file = [

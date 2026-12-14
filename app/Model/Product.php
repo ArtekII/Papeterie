@@ -44,12 +44,16 @@ class Product extends ActiveRecord
         return $this->isHydrated() ? $this : null;
     }
 
-    private function filterActive(string $search, ?int $categoryId): self
+    private function filterActive(string $search, ?int $categoryId, ?int $stockMax = null): self
     {
         $this->isNull('deleted_at');
 
         if ($categoryId !== null) {
             $this->eq('category_id', $categoryId);
+        }
+
+        if ($stockMax !== null) {
+            $this->le('stock', $stockMax);
         }
 
         if ($search !== '') {
@@ -86,9 +90,9 @@ class Product extends ActiveRecord
         return $products;
     }
 
-    public function countActive(string $search = '', ?int $categoryId = null): int
+    public function countActive(string $search = '', ?int $categoryId = null, ?int $stockMax = null): int
     {
-        return $this->filterActive($search, $categoryId)->count();
+        return $this->filterActive($search, $categoryId, $stockMax)->count();
     }
 
     /**
@@ -96,7 +100,7 @@ class Product extends ActiveRecord
      *
      * @return list<self>
      */
-    public function activePage(int $limit, int $offset, string $search = '', ?int $categoryId = null, string $sort = 'id', string $direction = 'desc'): array {
+    public function activePage(int $limit, int $offset, string $search = '', ?int $categoryId = null, string $sort = 'id', string $direction = 'desc', ?int $stockMax = null): array {
         $column = self::SORT_COLUMNS[$sort] ?? self::SORT_COLUMNS['id'];
         $sqlDirection = $direction === 'asc' ? 'ASC' : 'DESC';
         
@@ -104,7 +108,7 @@ class Product extends ActiveRecord
         
         /** @var list<self> $products */
         $products = $this->withCategory()
-            ->filterActive($search, $categoryId)
+            ->filterActive($search, $categoryId, $stockMax)
             ->order($order)
             ->limit($limit)
             ->offset($offset)

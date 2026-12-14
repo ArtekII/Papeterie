@@ -16,6 +16,7 @@ tests/Unit/*
 !tests/Unit/ErrorControllerTest.php
 !tests/Unit/SqlDistributionTest.php
 !tests/Unit/AdminJournalTest.php
+!tests/Unit/UserPreferenceTest.php
 !tests/Support/
 !tests/JavaScript/
 !tests/Browser/

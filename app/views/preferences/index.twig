@@ -1,0 +1,31 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('preferences.title') }} — Papeterie{% endblock %}
+{% block nav %}preferences{% endblock %}
+{% block heading %}{{ t('preferences.heading') }}{% endblock %}
+{% block body %}
+{% set preferences_errors = errors|default({}) %}
+{% if notice_key|default('') %}<div class="alert success" role="status">{{ t(notice_key) }}</div>{% endif %}
+<section class="card">
+    <p class="lead">{{ t('preferences.intro') }}</p>
+    {% if preferences_errors.language is defined %}<div class="alert error" role="alert">{{ t(preferences_errors.language) }}</div>{% endif %}
+    <form method="post" action="{{ base_url }}preferences">
+        <input type="hidden" name="csrf_token" value="{{ form_csrf|default('') }}">
+        <div class="field{% if preferences_errors.language is defined %} has-error{% endif %}">
+            <label for="preferences-language">{{ t('preferences.language') }}</label>
+            <select id="preferences-language" name="language"{% if preferences_errors.language is defined %} aria-invalid="true" aria-describedby="preferences-language-error"{% endif %}>
+                {% for value, label in languages %}
+                    <option value="{{ value }}"{% if value == current_language|default('fr') %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            {% if preferences_errors.language is defined %}<p class="field-error" id="preferences-language-error">{{ t(preferences_errors.language) }}</p>{% endif %}
+        </div>
+        <div class="field">
+            <label>
+                <input type="checkbox" name="notifications"{% if notifications is defined and notifications %} checked{% endif %} value="1">
+                {{ t('preferences.notifications') }}
+            </label>
+        </div>
+        <div class="form-actions"><button class="button primary" type="submit">{{ t('common.save') }}</button></div>
+    </form>
+</section>
+{% endblock %}

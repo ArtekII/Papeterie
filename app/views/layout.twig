@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ language|default('fr') }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,26 +13,27 @@
 <body>
 {% if authenticated|default(false) %}
     <div class="app-shell">
-        <aside class="app-sidebar" aria-label="Navigation principale">
+        <aside class="app-sidebar" aria-label="{{ t('nav.primary') }}">
             <a class="app-brand" href="{{ base_url }}">Papeterie</a>
             <nav>
-                <a href="{{ base_url }}"{% if active == 'dashboard' %} class="active" aria-current="page"{% endif %}>Tableau de bord</a>
+                <a href="{{ base_url }}"{% if active == 'dashboard' %} class="active" aria-current="page"{% endif %}>{{ t('nav.dashboard') }}</a>
                 {% if permissions['clients.view']|default(false) %}
-                    <a href="{{ base_url }}clients"{% if active == 'clients' %} class="active" aria-current="page"{% endif %}>Clients</a>
+                    <a href="{{ base_url }}clients"{% if active == 'clients' %} class="active" aria-current="page"{% endif %}>{{ t('nav.clients') }}</a>
                 {% endif %}
                 {% if permissions['products.view']|default(false) %}
-                    <a href="{{ base_url }}produits"{% if active == 'products' %} class="active" aria-current="page"{% endif %}>Produits</a>
+                    <a href="{{ base_url }}produits"{% if active == 'products' %} class="active" aria-current="page"{% endif %}>{{ t('nav.products') }}</a>
                 {% endif %}
                 {% if permissions['orders.view']|default(false) %}
-                    <a href="{{ base_url }}commandes"{% if active == 'orders' %} class="active" aria-current="page"{% endif %}>Commandes</a>
+                    <a href="{{ base_url }}commandes"{% if active == 'orders' %} class="active" aria-current="page"{% endif %}>{{ t('nav.orders') }}</a>
                 {% endif %}
                 {% if permissions['archives.view']|default(false) %}
-                    <a href="{{ base_url }}archives"{% if active == 'archives' %} class="active" aria-current="page"{% endif %}>Archives</a>
+                    <a href="{{ base_url }}archives"{% if active == 'archives' %} class="active" aria-current="page"{% endif %}>{{ t('nav.archives') }}</a>
                 {% endif %}
-                <a href="{{ base_url }}compte"{% if active == 'profile' %} class="active" aria-current="page"{% endif %}>Mon profil</a>
+                <a href="{{ base_url }}compte"{% if active == 'profile' %} class="active" aria-current="page"{% endif %}>{{ t('nav.profile') }}</a>
+                <a href="{{ base_url }}preferences"{% if active == 'preferences' %} class="active" aria-current="page"{% endif %}>{{ t('nav.preferences') }}</a>
                 {% if permissions['audit.view']|default(false) %}
-                    <a href="{{ base_url }}admin/journal"{% if active == 'journal' %} class="active" aria-current="page"{% endif %}>Journal des actions</a>
-                    <a href="{{ base_url }}admin/utilisateurs"{% if active == 'users' %} class="active" aria-current="page"{% endif %}>Rôles des utilisateurs</a>
+                    <a href="{{ base_url }}admin/journal"{% if active == 'journal' %} class="active" aria-current="page"{% endif %}>{{ t('nav.journal') }}</a>
+                    <a href="{{ base_url }}admin/utilisateurs"{% if active == 'users' %} class="active" aria-current="page"{% endif %}>{{ t('nav.users') }}</a>
                 {% endif %}
             </nav>
         </aside>
@@ -41,18 +42,18 @@
                 <h1>{% block heading %}Papeterie{% endblock %}</h1>
                 <div class="app-user">
                     {% if user %}
-                        <span class="role-badge">{{ user.role == 'admin' ? 'Administrateur' : (user.role == 'manager' ? 'Gestionnaire' : 'Vendeur') }}</span>
+                        <span class="role-badge">{{ user.role == 'admin' ? t('role.admin') : (user.role == 'manager' ? t('role.manager') : t('role.user')) }}</span>
                         <span>{{ user.name }} ·</span>
                     {% endif %}
                     <form method="post" action="{{ base_url }}deconnexion">
                         <input type="hidden" name="csrf_token" value="{{ logout_csrf|default('') }}">
-                        <button class="text-button" type="submit">Se déconnecter</button>
+                        <button class="text-button" type="submit">{{ t('common.logout') }}</button>
                     </form>
                 </div>
             </header>
             <main id="main-content" data-return-path="{{ return_path|default('') }}">
                 {% include '_breadcrumbs.twig' with {'page_label': block('heading')|striptags|trim} %}
-                <p id="navigation-status" class="loading-status" role="status" hidden>Chargement en cours…</p>
+                <p id="navigation-status" class="loading-status" role="status" hidden>{{ t('common.loading') }}</p>
                 {% block body %}{% endblock %}
             </main>
         </div>
