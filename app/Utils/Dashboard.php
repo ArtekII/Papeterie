@@ -42,6 +42,15 @@ class Dashboard
         );
     }
 
+    /**
+     * Number of active validated orders placed on or before the cutoff date.
+     * Reuses the order list filter so the alert matches the linked list.
+     */
+    public function lateOrderCount(string $cutoffDate): int
+    {
+        return (new Order($this->db))->countActive('validated', null, $cutoffDate);
+    }
+
     /** @return array{revenue: string, pending: int} */
     public function indicators(string $from, string $to): array
     {

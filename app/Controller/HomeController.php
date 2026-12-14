@@ -72,10 +72,22 @@ class HomeController
         $lowStockThreshold = $this->lowStockThreshold();
         $lowStockCount = 0;
         $lowStockPath = '';
+        $lateOrderDays = $this->lateOrderDays();
+        $lateOrderCount = 0;
+        $lateOrdersPath = '';
         if ($canViewIndicators) {
             $lowStockCount = $this->dashboard->lowStockCount($lowStockThreshold);
             $lowStockPath = 'produits?' . http_build_query(
                 ['sort' => 'stock', 'direction' => 'asc', 'stock_max' => $lowStockThreshold],
+                '',
+                '&',
+                PHP_QUERY_RFC3986
+            );
+            $lateOrderCutoffTs = strtotime($today . ' -' . $lateOrderDays . ' days');
+            $lateOrderCutoff = date('Y-m-d', $lateOrderCutoffTs === false ? time() : $lateOrderCutoffTs);
+            $lateOrderCount = $this->dashboard->lateOrderCount($lateOrderCutoff);
+            $lateOrdersPath = 'commandes?' . http_build_query(
+                ['status' => 'validated', 'date_to' => $lateOrderCutoff],
                 '',
                 '&',
                 PHP_QUERY_RFC3986
@@ -118,6 +130,9 @@ class HomeController
             'low_stock_count' => $lowStockCount,
             'low_stock_threshold' => $lowStockThreshold,
             'low_stock_path' => $lowStockPath,
+            'late_order_count' => $lateOrderCount,
+            'late_order_days' => $lateOrderDays,
+            'late_orders_path' => $lateOrdersPath,
             'verification_required' => $user !== null && $user->email_verified_at === null,
             'period_error' => $canViewOrders ? $periodError : '',
             'orders_path' => 'commandes?' . http_build_query(['date_from' => $from, 'date_to' => $to], '', '&', PHP_QUERY_RFC3986),
@@ -134,6 +149,17 @@ class HomeController
         }
 
         return max(0, (int) $raw);
+    }
+
+    /** Read the configured late-order delay, falling back to 7 days when invalid. */
+    private function lateOrderDays(): int
+    {
+        $raw = $this->config->get('dashboard.late_order_days', 7);
+        if (!is_numeric($raw)) {
+            return 7;
+        }
+
+        return max(1, (int) $raw);
     }
 
     /**

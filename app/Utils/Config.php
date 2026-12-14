@@ -35,6 +35,7 @@ final class Config
         'DB_PASSWORD' => 'database.password',
         'DB_SQLITE_PATH' => 'database.file_path',
         'DASHBOARD_LOW_STOCK_THRESHOLD' => 'dashboard.low_stock_threshold',
+        'DASHBOARD_LATE_ORDER_DAYS' => 'dashboard.late_order_days',
     ];
 
     /**
@@ -149,7 +150,7 @@ final class Config
             return in_array(strtolower($raw), ['1', 'true', 'yes', 'on'], true);
         }
 
-        if ($path === 'dashboard.low_stock_threshold') {
+        if ($path === 'dashboard.low_stock_threshold' || $path === 'dashboard.late_order_days') {
             return (int) $raw;
         }
 

@@ -77,6 +77,14 @@ seuil vaut `10` par défaut ; il se règle avec `dashboard.low_stock_threshold` 
 lien de l’alerte ouvre la liste des produits filtrée (`produits?stock_max=…`).
 Le comptage est effectué par la base de données.
 
+Ils voient aussi une alerte **Commandes en retard** lorsque des commandes
+**validées** (non archivées) ont été passées il y a au moins `7` jours. Le délai se
+règle avec `dashboard.late_order_days` ou la variable `DASHBOARD_LATE_ORDER_DAYS`.
+Le lien ouvre la liste filtrée des commandes validées jusqu’à la date limite
+(`commandes?status=validated&date_to=…`). Les brouillons, commandes livrées,
+annulées et archivées ne sont pas comptés. Le comptage est effectué par la base de
+données, avec le même filtre que la liste liée.
+
 ## Fichiers SQL
 
 - `migrations/` : référence utilisée par `php runway migrate`, avec historique.

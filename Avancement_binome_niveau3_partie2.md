@@ -37,7 +37,7 @@
 | # | Étape | Statut | Date de fin |
 |---|---|---|---|
 | 1 | Corbeille et restauration | À faire | … |
-| 2 | Alertes du tableau de bord | En cours | … |
+| 2 | Alertes du tableau de bord | Terminé | 2026-12-14 |
 | 3 | Préférences de l'utilisateur | À faire | … |
 | 4 | Gestion de la perte de connexion | À faire | … |
 | 5 | Contrôle qualité final | À faire | … |
@@ -70,20 +70,26 @@
 | Fonction | Fait | Date | Réalisé par (ETU 1, ETU 2 ou les deux) |
 |---|---|---|---|
 | Alerte de stock bas, avec un seuil défini | [x] | 2026-12-14 | … |
-| Alerte de commandes en retard | [ ] | … | … |
-| Alertes affichées avec un texte et une icône, pas la couleur seule | [ ] | … | … |
+| Alerte de commandes en retard | [x] | 2026-12-14 | … |
+| Alertes affichées avec un texte et une icône, pas la couleur seule | [x] | 2026-12-14 | … |
 | Lien de chaque alerte vers la liste filtrée correspondante | [x] | 2026-12-14 | … |
-| Calcul des alertes réalisé côté base de données | [ ] | … | … |
+| Calcul des alertes réalisé côté base de données | [x] | 2026-12-14 | … |
 
 **Définitions retenues :**
 
 - Seuil de stock bas (valeur fixe ou propre à chaque produit) : valeur globale de **10** par défaut, configurable via `dashboard.low_stock_threshold` (`DASHBOARD_LOW_STOCK_THRESHOLD` dans l’environnement). Seuls les produits actifs (non archivés) sont comptés.
-- Critère d'une commande en retard : …
+- Critère d'une commande en retard : commande **validée**, non archivée, dont `ordered_at` est antérieur ou égal à la date du jour moins **7 jours** (borne incluse). Le délai est configurable via `dashboard.late_order_days` (`DASHBOARD_LATE_ORDER_DAYS`). Les brouillons, commandes livrées, annulées et archivées sont exclus.
 
 **Requête SQL de l'alerte de stock bas (à coller) :**
 
 ```sql
 SELECT COUNT(*) FROM products WHERE deleted_at IS NULL AND stock <= :threshold;
+```
+
+**Requête SQL de l'alerte de commandes en retard (à coller) :**
+
+```sql
+SELECT COUNT(*) FROM orders WHERE deleted_at IS NULL AND status = 'validated' AND ordered_at <= :cutoff;
 ```
 
 ---

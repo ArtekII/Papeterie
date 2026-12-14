@@ -54,7 +54,7 @@ class HomeControllerTest extends TestCase
         $app = new Engine();
         $app->map('request', static function () use ($query): object { return (object) ['query' => new \flight\util\Collection($query)]; });
         $app->map('render', function (string $template, array $data): void { self::assertSame('welcome', $template); $this->data = $data; });
-        $configBag = new Config(array_replace_recursive(['dashboard' => ['low_stock_threshold' => 10]], $config));
+        $configBag = new Config(array_replace_recursive(['dashboard' => ['low_stock_threshold' => 10, 'late_order_days' => 7]], $config));
         (new HomeController($app, $this->db, $session, new Permissions(), $dashboard ?? new Dashboard($this->db), $configBag))->index();
     }
 
@@ -103,12 +103,57 @@ class HomeControllerTest extends TestCase
         self::assertStringContainsString('alert-icon', $html);
     }
 
+    public function testLateOrdersAlertUsesSqlCutoffAndBuildsFilteredLink(): void
+    {
+        $today = date('Y-m-d');
+        $at = static function (int $days) use ($today): string {
+            $ts = strtotime($today . ' -' . $days . ' days');
+            return date('Y-m-d', $ts === false ? time() : $ts) . ' 12:00:00';
+        };
+        $this->db->runQuery("INSERT INTO orders (id, client_id, user_id, status, total, ordered_at, deleted_at) VALUES
+            (7, 1, 3, 'validated', 10, ?, NULL),
+            (8, 1, 3, 'validated', 10, ?, NULL),
+            (9, 1, 3, 'validated', 10, ?, NULL),
+            (10, 1, 3, 'validated', 10, ?, NULL),
+            (11, 1, 3, 'delivered', 10, ?, NULL),
+            (12, 1, 3, 'cancelled', 10, ?, NULL),
+            (13, 1, 3, 'draft', 10, ?, NULL),
+            (14, 1, 3, 'validated', 10, ?, '2026-12-11')",
+            [$at(7), $at(8), $at(6), $at(20), $at(30), $at(30), $at(30), $at(30)]);
+
+        $this->show();
+        self::assertTrue($this->data['can_view_indicators']);
+        self::assertSame(7, $this->data['late_order_days']);
+        self::assertSame(3, $this->data['late_order_count'], 'boundary, 8-day-old and 20-day-old validated orders count; recent, delivered, cancelled, draft and archived do not');
+        $cutoffTs = strtotime($today . ' -7 days');
+        $cutoff = date('Y-m-d', $cutoffTs === false ? time() : $cutoffTs);
+        self::assertSame('commandes?status=validated&date_to=' . $cutoff, $this->data['late_orders_path']);
+
+        $this->show([], 1, null, ['dashboard' => ['late_order_days' => 14]]);
+        self::assertSame(14, $this->data['late_order_days']);
+        self::assertSame(1, $this->data['late_order_count'], 'a longer delay flags fewer orders');
+        $cutoffTs14 = strtotime($today . ' -14 days');
+        $cutoff14 = date('Y-m-d', $cutoffTs14 === false ? time() : $cutoffTs14);
+        self::assertSame('commandes?status=validated&date_to=' . $cutoff14, $this->data['late_orders_path']);
+
+        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $context = ['base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => true,
+            'current_user' => ['name' => 'Admin', 'role' => 'admin'], 'permissions' => (new Permissions())->forRole('admin')];
+        $html = $twig->render('welcome.twig', $this->data + $context);
+        self::assertStringContainsString('Commandes en retard', $html);
+        self::assertStringContainsString('1 commande validée depuis 14 jours ou plus n’est pas livrée', $html);
+        self::assertStringContainsString('href="/shop/' . str_replace('&', '&amp;', (string) $this->data['late_orders_path']) . '"', $html);
+        self::assertStringContainsString('alert error', $html);
+        self::assertStringContainsString('alert-icon', $html);
+    }
+
     public function testSellerGetsRecentOrdersWithoutQueryingIndicatorsOrCharts(): void
     {
-        $dashboard = $this->getMockBuilder(Dashboard::class)->setConstructorArgs([$this->db])->onlyMethods(['indicators', 'dailyStats', 'lowStockCount'])->getMock();
+        $dashboard = $this->getMockBuilder(Dashboard::class)->setConstructorArgs([$this->db])->onlyMethods(['indicators', 'dailyStats', 'lowStockCount', 'lateOrderCount'])->getMock();
         $dashboard->expects($this->never())->method('indicators');
         $dashboard->expects($this->never())->method('dailyStats');
         $dashboard->expects($this->never())->method('lowStockCount');
+        $dashboard->expects($this->never())->method('lateOrderCount');
         $this->show([], 3, $dashboard);
         self::assertTrue($this->data['can_view_orders']);
         self::assertFalse($this->data['can_view_indicators']);
@@ -123,7 +168,7 @@ class HomeControllerTest extends TestCase
         $this->db->exec("UPDATE users SET deleted_at = '2026-12-11' WHERE id = 2");
         foreach ([null, 4, 5, 2, 999] as $actorId) {
             $dashboard = $this->createMock(Dashboard::class);
-            foreach (['recentOrders', 'countOrders', 'indicators', 'dailyStats', 'lowStockCount'] as $method) $dashboard->expects($this->never())->method($method);
+            foreach (['recentOrders', 'countOrders', 'indicators', 'dailyStats', 'lowStockCount', 'lateOrderCount'] as $method) $dashboard->expects($this->never())->method($method);
             $this->show([], $actorId, $dashboard);
             self::assertFalse($this->data['can_view_orders']);
             self::assertFalse($this->data['can_view_indicators']);
