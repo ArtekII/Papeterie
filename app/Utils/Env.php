@@ -16,6 +16,14 @@ final class Env
      */
     public static function load(string $path): void
     {
+        // PHP can omit E from variables_order: mapped process variables still win,
+        // including when there is no .env file or no matching line in that file.
+        foreach (array_keys(Config::ENV_MAP) as $name) {
+            $value = getenv($name);
+            if ($value !== false && $value !== '') {
+                $_ENV[$name] = $value;
+            }
+        }
         if (!is_file($path) || !is_readable($path)) {
             return;
         }

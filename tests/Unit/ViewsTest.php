@@ -470,7 +470,7 @@ class ViewsTest extends TestCase
                 $errors['client_id'] = 'Invalid client';
             }
             $html = $this->twig->render('orders/create.twig', $this->context() + [
-                'editing' => $editing, 'order_id' => 1, 'client_name' => 'Rasoa', 'client_id' => '1',
+                'request_owner' => 1, 'request_key' => str_repeat('a', 64), 'editing' => $editing, 'order_id' => 1, 'client_name' => 'Rasoa', 'client_id' => '1',
                 'clients' => [['id' => 1, 'name' => 'Rasoa']],
                 'products' => [['id' => 1, 'name' => 'Stylo', 'price' => 300]], 'price_snapshots' => [],
                 'lines' => [['product_id' => '1', 'quantity' => '0'], ['product_id' => '1', 'quantity' => '2']],

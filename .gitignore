@@ -6,6 +6,7 @@ tests/*
 !tests/Unit/
 tests/Unit/*
 !tests/Unit/FormValidationTest.php
+!tests/Unit/OrderCreationRetryTest.php
 !tests/Unit/OrderControllerTest.php
 !tests/Unit/ViewsTest.php
 !tests/Unit/ArchiveManagerTest.php
@@ -19,3 +20,11 @@ tests/Unit/*
 !tests/JavaScript/
 !tests/Browser/
 Flightphp-Avancement-*.md
+
+.env
+.env.*
+!.env.example
+/app/config/config.php
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm

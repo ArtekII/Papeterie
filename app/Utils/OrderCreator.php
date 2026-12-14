@@ -12,6 +12,7 @@ use App\Model\Product;
 use App\Model\User;
 use flight\database\SimplePdo;
 use DomainException;
+use PDOException;
 use Throwable;
 
 class OrderCreator
@@ -31,9 +32,9 @@ class OrderCreator
     }
 
     /** @param list<array{product_id:string,quantity:string}> $rows */
-    public function create(int $userId, string $clientId, array $rows): int
+    public function create(int $userId, string $clientId, array $rows, ?string $requestKey = null): int
     {
-        return $this->write($userId, $clientId, $rows, null);
+        return $this->write($userId, $clientId, $rows, null, $requestKey);
     }
 
     /** @param list<array{product_id:string,quantity:string}> $rows */
@@ -60,10 +61,17 @@ class OrderCreator
     }
 
     /** @param list<array{product_id:string,quantity:string}> $rows */
-    private function write(int $userId, string $clientId, array $rows, ?int $orderId): int
+    private function write(int $userId, string $clientId, array $rows, ?int $orderId, ?string $requestKey = null): int
     {
         $this->db->beginTransaction();
         try {
+            if ($requestKey !== null) {
+                if (preg_match('/^[a-f0-9]{64}$/D', $requestKey) !== 1) {
+                    throw new DomainException('La clé de la demande est invalide. Rechargez le formulaire.', 422);
+                }
+                // First operation is a write: serialize this user's creation requests.
+                $this->db->runQuery('UPDATE users SET id = id WHERE id = ?', [$userId]);
+            }
             if ($orderId !== null) {
                 // Serialize line changes with status transitions on this order.
                 $this->db->runQuery('UPDATE orders SET id = id WHERE id = ? AND deleted_at IS NULL', [$orderId]);
@@ -71,6 +79,14 @@ class OrderCreator
             $user = (new User($this->db))->activeById($userId);
             if ($user === null || !$this->permissions->allows($user->role, 'orders.create')) {
                 throw new DomainException('Utilisateur non autorisé.', 403);
+            }
+            if ($requestKey !== null) {
+                $payload = hash('sha256', json_encode(['client_id' => $clientId, 'lines' => $rows], JSON_THROW_ON_ERROR));
+                $previous = $this->reserveRequest($userId, $requestKey, $payload);
+                if ($previous !== null) {
+                    $this->db->commit();
+                    return $previous;
+                }
             }
             $order = $orderId !== null ? $this->editable($userId, $orderId) : new Order($this->db);
             /** @var array<int, OrderLine> $existing */
@@ -165,6 +181,12 @@ class OrderCreator
                     'user_id' => $userId, 'created_at' => date('Y-m-d H:i:s'),
                 ])->insert();
             }
+            if ($requestKey !== null) {
+                $this->db->runQuery(
+                    'UPDATE order_creation_requests SET order_id = ? WHERE user_id = ? AND request_key = ?',
+                    [(int) $order->id, $userId, $requestKey]
+                );
+            }
             $this->db->commit();
             return (int) $order->id;
         } catch (Throwable $exception) {
@@ -172,6 +194,32 @@ class OrderCreator
                 $this->db->rollBack();
             }
             throw $exception;
+        }
+    }
+
+    private function reserveRequest(int $userId, string $key, string $payloadHash): ?int
+    {
+        try {
+            $this->db->runQuery(
+                'INSERT INTO order_creation_requests (user_id, request_key, payload_hash, created_at) VALUES (?, ?, ?, ?)',
+                [$userId, $key, $payloadHash, date('Y-m-d H:i:s')]
+            );
+            return null;
+        } catch (PDOException $exception) {
+            if (!in_array((string) $exception->getCode(), ['23000', '23505'], true)) { throw $exception; }
+            $previous = $this->db->fetchRow(
+                'SELECT payload_hash, order_id FROM order_creation_requests WHERE user_id = ? AND request_key = ?', [$userId, $key]
+            );
+            if ($previous === null) { throw $exception; }
+            if (!hash_equals((string) $previous['payload_hash'], $payloadHash)) {
+                throw new DomainException('Cette demande a déjà été enregistrée avec des données différentes. Consultez la liste des commandes.', 409);
+            }
+            $id = $previous['order_id'];
+            $order = $id !== null ? (new Order($this->db))->isNull('deleted_at')->eq('user_id', $userId)->find((int) $id) : null;
+            if ($order === null || !$order->isHydrated()) {
+                throw new DomainException('La commande de cette demande a été archivée ou supprimée. Consultez la corbeille.', 409);
+            }
+            return (int) $id;
         }
     }
 
