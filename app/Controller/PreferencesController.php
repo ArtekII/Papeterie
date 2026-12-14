@@ -38,10 +38,12 @@ class PreferencesController
         $preference = (new UserPreference($this->db))->findByUserId($userId);
         $noticeKey = $this->session->get('preferences_notice');
         $this->session->delete('preferences_notice');
+        $notifications = $preference !== null ? $preference->notificationsEnabled() : true;
         $this->form(
             $preference !== null ? $preference->language() : UserPreference::DEFAULT_LANGUAGE,
             is_string($noticeKey) ? $noticeKey : '',
-            []
+            [],
+            $notifications
         );
     }
 
@@ -53,13 +55,15 @@ class PreferencesController
         }
         $data = $this->app->request()->data->getData();
         $language = is_string($data['language'] ?? null) ? $data['language'] : '';
+        $notifications = isset($data['notifications']) && $data['notifications'] === '1' ? 1 : 0;
         if (!in_array($language, UserPreference::SUPPORTED_LANGUAGES, true)) {
             $this->app->response()->status(422);
             $current = (new UserPreference($this->db))->findByUserId($userId);
             $this->form(
                 $current !== null ? $current->language() : UserPreference::DEFAULT_LANGUAGE,
                 '',
-                ['language' => 'preferences.error.language']
+                ['language' => 'preferences.error.language', 'notifications' => $notifications],
+                null
             );
             return;
         }
@@ -67,9 +71,9 @@ class PreferencesController
         $preference = (new UserPreference($this->db))->findByUserId($userId);
         if ($preference === null) {
             $preference = new UserPreference($this->db);
-            $preference->copyFrom(['user_id' => $userId, 'language' => $language])->save();
+            $preference->copyFrom(['user_id' => $userId, 'language' => $language, 'notifications_enabled' => $notifications])->save();
         } else {
-            $preference->copyFrom(['language' => $language])->save();
+            $preference->copyFrom(['language' => $language, 'notifications_enabled' => $notifications])->save();
         }
 
         $this->session->set('preferences_notice', 'preferences.saved');
@@ -83,7 +87,7 @@ class PreferencesController
     }
 
     /** @param array<string, string> $errors */
-    private function form(string $currentLanguage, string $noticeKey, array $errors): void
+    private function form(string $currentLanguage, string $noticeKey, array $errors, ?bool $notifications = null): void
     {
         $this->app->response()->header('Cache-Control', 'no-store');
         $this->app->render('preferences/index', [
@@ -91,6 +95,7 @@ class PreferencesController
             'notice_key' => $noticeKey,
             'errors' => $errors,
             'languages' => ['fr' => 'Français', 'en' => 'English'],
+            'notifications' => $notifications ?? true,
         ]);
     }
 }

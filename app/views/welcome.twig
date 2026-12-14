@@ -31,9 +31,9 @@
         </div>
     </section>
 
-    {% set has_low_stock = can_view_indicators|default(false) and low_stock_count|default(0) > 0 %}
-    {% set has_late_orders = can_view_indicators|default(false) and late_order_count|default(0) > 0 %}
-    {% if has_low_stock or has_late_orders %}
+{% set has_low_stock = can_view_indicators|default(false) and low_stock_count|default(0) > 0 and notifications_enabled|default(true) %}
+    {% set has_late_orders = can_view_indicators|default(false) and late_order_count|default(0) > 0 and notifications_enabled|default(true) %}
+{% if has_low_stock or has_late_orders %}
         <section class="dashboard-alerts" aria-label="Alertes du tableau de bord">
             {% if has_low_stock %}
             <div class="alert warning dashboard-alert" role="status">

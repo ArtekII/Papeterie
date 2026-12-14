@@ -118,4 +118,5 @@ return [
     'preferences.language' => 'Langue',
     'preferences.saved' => 'Préférences enregistrées.',
     'preferences.error.language' => 'Choisissez une langue valide.',
+    'preferences.notifications' => 'Notifications',
 ];

@@ -116,4 +116,5 @@ return [
     'preferences.language' => 'Language',
     'preferences.saved' => 'Preferences saved.',
     'preferences.error.language' => 'Choose a valid language.',
+    'preferences.notifications' => 'Notifications',
 ];

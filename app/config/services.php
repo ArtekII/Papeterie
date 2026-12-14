@@ -153,6 +153,13 @@ $app->map('render', function (string $template, array $data = []) use ($app, $tw
         }
     }
     $data['language'] = $language;
+    $data['notifications_enabled'] = true;
+    if ($user !== null && $db instanceof SimplePdo) {
+        $preference = (new UserPreference($db))->findByUserId((int) $user->id);
+        if ($preference !== null) {
+            $data['notifications_enabled'] = $preference->notificationsEnabled();
+        }
+    }
     $translator->setLocale($language);
     $sections = ['clients' => 'clients', 'products' => 'produits', 'orders' => 'commandes', 'archives' => 'archives'];
     $section = $sections[explode('/', $template)[0]] ?? null;
