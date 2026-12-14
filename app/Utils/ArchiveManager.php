@@ -183,6 +183,17 @@ final class ArchiveManager
                         409
                     );
                 }
+
+                $author = (new User($this->db))
+                    ->isNull('deleted_at')
+                    ->find($record->user_id);
+
+                if (!$author->isHydrated()) {
+                    throw new DomainException(
+                        'Restaurez d’abord le compte auteur de la commande.',
+                        409
+                    );
+                }
             }
 
             $record->copyFrom([
