@@ -93,6 +93,8 @@ final class ArchiveManager
         $this->change($actorId, $type, $id, true);
     }
 
+
+
     private function change(int $actorId, string $type, int $id, bool $permanent): void
     {
         $this->authorize($actorId, $type, $permanent);
@@ -134,6 +136,72 @@ final class ArchiveManager
         }
     }
 
+    public function restore(int $actorId, string $type, int $id): void
+    {
+        // Vérifie aussi que $type appartient aux types autorisés.
+        $this->authorize($actorId, $type, false);
+
+        $this->db->beginTransaction();
+
+        try {
+            $this->db->runQuery(
+                'UPDATE ' . $type . ' SET id = id WHERE id = ?',
+                [$id]
+            );
+
+            $this->authorize($actorId, $type, false);
+            $actor = $this->actor($actorId);
+
+            if (!$this->permissions->allows($actor->role, 'archives.restore')) {
+                throw new DomainException('Accès interdit.', 403);
+            }
+
+            // true sélectionne un élément archivé.
+            $record = $this->record($type, $id, true);
+
+            if ($record instanceof Product) {
+                $category = (new Category($this->db))
+                    ->isNull('deleted_at')
+                    ->find($record->category_id);
+
+                if (!$category->isHydrated()) {
+                    throw new DomainException(
+                        'Restaurez d’abord la catégorie du produit.',
+                        409
+                    );
+                }
+            }
+
+            if ($record instanceof Order) {
+                $client = (new Client($this->db))
+                    ->isNull('deleted_at')
+                    ->find($record->client_id);
+
+                if (!$client->isHydrated()) {
+                    throw new DomainException(
+                        'Restaurez d’abord le client de la commande.',
+                        409
+                    );
+                }
+            }
+
+            $record->copyFrom([
+                'deleted_at' => null,
+                'updated_at' => date('Y-m-d H:i:s'),
+            ])->save();
+
+            $this->audit->restored($actorId, $type, $id);
+
+            $this->db->commit();
+        } catch (Throwable $exception) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+
+            throw $exception;
+        }
+    }
+
     private function actor(int $id): User
     {
         $actor = (new User($this->db))->activeById($id);
@@ -149,8 +217,10 @@ final class ArchiveManager
         if (!isset(self::TYPES[$type])) {
             throw new DomainException('Type de données introuvable.', 404);
         }
-        if (!$this->permissions->allows($actor->role, self::TYPES[$type]['permission'])
-            || ($permanent && !$this->permissions->allows($actor->role, 'archives.purge'))) {
+        if (
+            !$this->permissions->allows($actor->role, self::TYPES[$type]['permission'])
+            || ($permanent && !$this->permissions->allows($actor->role, 'archives.purge'))
+        ) {
             throw new DomainException('Accès interdit.', 403);
         }
     }
@@ -159,12 +229,18 @@ final class ArchiveManager
     private function model(string $type): ActiveRecord
     {
         switch ($type) {
-            case 'clients': return new Client($this->db);
-            case 'products': return new Product($this->db);
-            case 'categories': return new Category($this->db);
-            case 'orders': return new Order($this->db);
-            case 'users': return new User($this->db);
-            default: throw new DomainException('Type de données introuvable.', 404);
+            case 'clients':
+                return new Client($this->db);
+            case 'products':
+                return new Product($this->db);
+            case 'categories':
+                return new Category($this->db);
+            case 'orders':
+                return new Order($this->db);
+            case 'users':
+                return new User($this->db);
+            default:
+                throw new DomainException('Type de données introuvable.', 404);
         }
     }
 

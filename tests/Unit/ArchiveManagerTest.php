@@ -200,4 +200,50 @@ class ArchiveManagerTest extends TestCase
             self::assertSame($status, $exception->getCode(), $exception->getMessage());
         }
     }
+
+    /** @dataProvider restorableRecords */
+    public function testRestoreReactivatesRecordAndWritesAuditEntry(string $type, int $id): void
+    {
+        $this->archives->archive(1, $type, $id);
+        $this->archives->restore(1, $type, $id);
+        self::assertNull($this->db->fetchField('SELECT deleted_at FROM ' . $type . ' WHERE id = ?', [$id]));
+        self::assertNotEmpty($this->db->fetchField('SELECT updated_at FROM ' . $type . ' WHERE id = ?', [$id]));
+        self::assertSame(['soft_delete', 'restore'], $this->db->fetchColumn('SELECT action FROM audit_logs ORDER BY id'));
+        self::assertFalse($this->db->inTransaction());
+    }
+
+    /** @return list<array{string,int}> */
+    public static function restorableRecords(): array
+    {
+        return [['clients',2], ['products',2], ['categories',2], ['orders',1], ['users',5]];
+    }
+
+    public function testManagerCanRestoreButUserCannot(): void
+    {
+        $this->archives->archive(1, 'clients', 2);
+        try {
+            $this->archives->restore(3, 'clients', 2);
+            self::fail('A user must not restore records');
+        } catch (DomainException $exception) {
+            self::assertSame(403, $exception->getCode());
+            self::assertNotNull($this->db->fetchField('SELECT deleted_at FROM clients WHERE id=2'));
+        }
+        $this->archives->restore(2, 'clients', 2);
+        self::assertNull($this->db->fetchField('SELECT deleted_at FROM clients WHERE id=2'));
+    }
+
+    public function testRestoreIsRolledBackIfAuditWriteFails(): void
+    {
+        $this->archives->archive(1, 'clients', 2);
+        $deletedAt = $this->db->fetchField('SELECT deleted_at FROM clients WHERE id=2');
+        $this->db->exec("CREATE TRIGGER fail_restore_log BEFORE INSERT ON audit_logs WHEN NEW.action='restore' BEGIN SELECT RAISE(ABORT, 'test failure'); END");
+        try {
+            $this->archives->restore(1, 'clients', 2);
+            self::fail('Journal failure must abort restoration');
+        } catch (\PDOException $exception) {
+            self::assertSame($deletedAt, $this->db->fetchField('SELECT deleted_at FROM clients WHERE id=2'));
+            self::assertSame(['soft_delete'], $this->db->fetchColumn('SELECT action FROM audit_logs ORDER BY id'));
+            self::assertFalse($this->db->inTransaction());
+        }
+    }
 }

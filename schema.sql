@@ -91,7 +91,7 @@ CREATE INDEX idx_reset_requests_email_date ON password_reset_requests(email_hash
 
 CREATE TABLE audit_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    action TEXT NOT NULL CHECK (action IN ('login_failed', 'soft_delete', 'permanent_delete', 'role_changed')),
+    action TEXT NOT NULL CHECK (action IN ('login_failed', 'soft_delete', 'permanent_delete', 'role_changed', 'restore')),
     user_id INTEGER,
     entity_type TEXT NOT NULL,
     entity_id INTEGER,

@@ -31,7 +31,7 @@ class SqlDistributionTest extends TestCase
     public function testDistributedSchemaAndSeedMatchTheBusinessMigrations(): void
     {
         $migration = $this->database('migrations/20261208092844_create_papeterie_schema.sql', 'migrations/20261208092845_seed_papeterie.sql',
-            ['migrations/20261211000000_add_password_reset_columns.sql', 'migrations/20261211000001_email_verification_and_request_limits.sql', 'migrations/20261211000002_audit_and_order_history.sql']);
+            ['migrations/20261211000000_add_password_reset_columns.sql', 'migrations/20261211000001_email_verification_and_request_limits.sql', 'migrations/20261211000002_audit_and_order_history.sql', 'migrations/20261214000000_allow_restore_in_audit_log.sql']);
         $snapshot = $this->database('schema.sql', 'seed.sql');
         $catalog = "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name";
         self::assertSame($this->query($migration, $catalog)->fetchAll(PDO::FETCH_ASSOC), $this->query($snapshot, $catalog)->fetchAll(PDO::FETCH_ASSOC));
@@ -102,5 +102,30 @@ class SqlDistributionTest extends TestCase
         self::assertSame(2, (int) $this->query($db, 'SELECT COUNT(*) FROM users WHERE email_verified_at IS NOT NULL AND pending_email IS NULL AND email_verification_token IS NULL')->fetchColumn());
         $db->exec("INSERT INTO users (name, email, password_hash) VALUES ('New', 'new@example.test', 'unused')");
         self::assertSame(1, (int) $this->query($db, 'SELECT COUNT(*) FROM users WHERE email_verified_at IS NULL')->fetchColumn());
+    }
+
+    public function testRestoreMigrationPreservesJournalIndexesAndIdSequence(): void
+    {
+        $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $old = file_get_contents(__DIR__ . '/../../migrations/20261211000002_audit_and_order_history.sql');
+        $migration = file_get_contents(__DIR__ . '/../../migrations/20261214000000_allow_restore_in_audit_log.sql');
+        self::assertIsString($old);
+        self::assertIsString($migration);
+        $db->exec($old);
+        $db->exec("INSERT INTO audit_logs (id,action,user_id,entity_type,entity_id,created_at) VALUES
+            (2,'soft_delete',1,'clients',5,'2026-12-14 12:00:00'),(100,'login_failed',NULL,'users',NULL,'2026-12-14 12:00:01')");
+        $db->exec('DELETE FROM audit_logs WHERE id = 100');
+        $original = $this->query($db, 'SELECT * FROM audit_logs')->fetchAll(PDO::FETCH_ASSOC);
+        $indexes = $this->query($db, "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='audit_logs' ORDER BY name")->fetchAll(PDO::FETCH_ASSOC);
+        $db->beginTransaction();
+        $db->exec($migration);
+        $db->commit();
+        self::assertSame($original, $this->query($db, 'SELECT * FROM audit_logs')->fetchAll(PDO::FETCH_ASSOC));
+        self::assertSame($indexes, $this->query($db, "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='audit_logs' ORDER BY name")->fetchAll(PDO::FETCH_ASSOC));
+        $db->exec("INSERT INTO audit_logs (action,user_id,entity_type,entity_id,created_at) VALUES ('restore',1,'clients',5,'2026-12-14 12:01:00')");
+        self::assertSame(101, (int) $db->lastInsertId());
+        self::assertSame('restore', $this->query($db, 'SELECT action FROM audit_logs WHERE id=101')->fetchColumn());
+        $this->expectException(\PDOException::class);
+        $db->exec("INSERT INTO audit_logs (action,entity_type,created_at) VALUES ('invalid','clients','2026-12-14')");
     }
 }
