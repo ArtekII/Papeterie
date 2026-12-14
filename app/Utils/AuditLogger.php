@@ -10,8 +10,11 @@ use flight\database\SimplePdo;
 class AuditLogger
 {
     public const ACTIONS = [
-        'login_failed' => 'Connexion échouée', 'soft_delete' => 'Suppression logique',
-        'permanent_delete' => 'Suppression définitive', 'role_changed' => 'Changement de rôle',
+        'login_failed' => 'Connexion échouée',
+        'soft_delete' => 'Suppression logique',
+        'permanent_delete' => 'Suppression définitive',
+        'role_changed' => 'Changement de rôle',
+        'restore' => 'Restauration',
     ];
     /** @var SimplePdo */
     private $db;
@@ -40,12 +43,26 @@ class AuditLogger
         $this->write('role_changed', $actorId, 'users', $accountId, $from, $to);
     }
 
+    public function restored(int $actorId, string $type, int $id): void
+    {
+        if (!isset(ArchiveManager::TYPES[$type])) {
+            throw new \InvalidArgumentException('Type inconnu.');
+        }
+
+        $this->write('restore', $actorId, $type, $id);
+    }
+
     private function write(string $action, ?int $actorId, string $type, ?int $id, ?string $from = null, ?string $to = null): void
     {
         // Only typed identifiers and allowlisted roles; never request data or free-form metadata.
         (new AuditLog($this->db))->copyFrom([
-            'action' => $action, 'user_id' => $actorId, 'entity_type' => $type, 'entity_id' => $id,
-            'old_value' => $from, 'new_value' => $to, 'created_at' => date('Y-m-d H:i:s'),
+            'action' => $action,
+            'user_id' => $actorId,
+            'entity_type' => $type,
+            'entity_id' => $id,
+            'old_value' => $from,
+            'new_value' => $to,
+            'created_at' => date('Y-m-d H:i:s'),
         ])->insert();
     }
 }

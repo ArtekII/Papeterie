@@ -137,13 +137,13 @@ class PermissionMiddlewareTest extends TestCase
                 $purge = strpos($route->pattern, '/supprimer') !== false;
                 $allowed = $purge ? $role === 'admin' : in_array($role, ['manager', 'admin'], true);
                 self::assertSame($allowed, $middleware->before([]), $role . ' ' . $route->pattern);
-                if (in_array($route->callback[1], ['archive', 'purge'], true)) {
+                if (in_array($route->callback[1], ['archive', 'purge', 'restore'], true)) {
                     self::assertContains('POST', $route->methods);
                     self::assertNotContains('GET', $route->methods);
                     self::assertNotContains('HEAD', $route->methods);
                 }
             }
-            self::assertSame(5, $checked);
+            self::assertSame(6, $checked);
         }
     }
 

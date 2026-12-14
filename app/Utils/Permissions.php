@@ -39,6 +39,7 @@ final class Permissions
         'permissions.manage' => ['admin'],
         'archives.view' => self::MANAGERS,
         'archives.purge' => ['admin'],
+        'archives.restore' => ['admin', 'manager'],
         'audit.view' => ['admin'],
     ];
 

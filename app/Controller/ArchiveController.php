@@ -46,7 +46,9 @@ class ArchiveController
         $notice = $this->session->get('archive_notice');
         $this->session->delete('archive_notice');
         $this->app->render('archives/index', $data + [
-            'types' => $types, 'entity_type' => $type, 'archived' => $archived,
+            'types' => $types,
+            'entity_type' => $type,
+            'archived' => $archived,
             'notice' => is_string($notice) ? $notice : '',
         ]);
     }
@@ -69,6 +71,34 @@ class ArchiveController
     public function purge(string $type, string $id): void
     {
         $this->submit($type, $id, true);
+    }
+
+    public function restore(string $type, string $rawId): void
+    {
+        $id = $this->id($rawId);
+        if ($id === null) {
+            return;
+        }
+
+        try {
+            $this->archives->restore($this->actorId(), $type, $id);
+        } catch (DomainException $exception) {
+            $this->app->halt(
+                $exception->getCode(),
+                $exception->getMessage()
+            );
+            return;
+        }
+
+        $this->session->set('archive_notice', 'Élément restauré.');
+        $this->app->response()->status(303);
+        $this->app->response()->header(
+            'Location',
+            $this->config->baseUrl() . Navigation::listPath('archives', [
+                'type' => $type,
+                'etat' => 'archives',
+            ])
+        );
     }
 
     private function submit(string $type, string $rawId, bool $permanent): void
@@ -116,8 +146,11 @@ class ArchiveController
             return;
         }
         $this->app->render('archives/confirm', [
-            'record' => $record, 'entity_type' => $type, 'permanent' => $permanent,
-            'action_error' => $error, 'confirmed' => $confirmed,
+            'record' => $record,
+            'entity_type' => $type,
+            'permanent' => $permanent,
+            'action_error' => $error,
+            'confirmed' => $confirmed,
         ]);
     }
 
