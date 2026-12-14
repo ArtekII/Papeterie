@@ -112,4 +112,54 @@ class RoutesTest extends TestCase
         }
         self::assertGreaterThan(10, $checked);
     }
+    public function testEveryBusinessRouteEnforcesItsPermissionForEachRole(): void
+    {
+        $db = \Tests\Support\ArchiveFixture::database();
+        $app = new \flight\Engine();
+        $response = new \flight\net\Response();
+        $app->map('response', static function () use ($response) { return $response; });
+        $app->map('halt', static function (int $status = 200): void { });
+        $actor = null;
+        $session = $this->createMock(\flight\Session::class);
+        $session->method('get')->willReturnCallback(static function (string $key) use (&$actor) { return $key === 'user_id' ? $actor : null; });
+        $session->method('delete')->willReturn($session);
+        $permissions = new \App\Utils\Permissions();
+        $guard = new \App\Middleware\PermissionMiddleware($app, $session, $db, new \App\Utils\Config([]), $permissions);
+        $container = $this->createMock(\Dice\Dice::class);
+        $container->method('create')->willReturn($guard);
+        $router = new Router();
+        require __DIR__ . '/../../app/config/routes.php';
+        $expected = [
+            'ClientController' => ['index' => 'clients.view', 'show' => 'clients.view', 'create' => 'clients.create', 'store' => 'clients.create', 'edit' => 'clients.update', 'update' => 'clients.update', 'deleteConfirm' => 'clients.delete', 'destroy' => 'clients.delete'],
+            'ProductController' => ['index' => 'products.view', 'show' => 'products.view', 'create' => 'products.create', 'store' => 'products.create', 'edit' => 'products.update', 'update' => 'products.update'],
+            'OrderController' => ['index' => 'orders.view', 'show' => 'orders.view', 'create' => 'orders.create', 'store' => 'orders.create', 'edit' => 'orders.update_own', 'update' => 'orders.update_own', 'changeStatus' => 'orders.update_own'],
+            'ArchiveController' => ['index' => 'archives.view', 'confirmArchive' => 'archives.view', 'archive' => 'archives.view', 'confirmPurge' => 'archives.purge', 'purge' => 'archives.purge', 'restore' => 'archives.restore'],
+            'AdminController' => ['journal' => 'audit.view', 'users' => 'roles.assign', 'changeRole' => 'roles.assign'],
+            'AuthController' => ['updateProfile' => 'profile.update', 'changePassword' => 'profile.change_password', 'logout' => 'auth.logout'],
+        ];
+        $property = new \ReflectionProperty(\App\Middleware\PermissionMiddleware::class, 'permission');
+        $property->setAccessible(true);
+        $checked = 0;
+        foreach ($router->getRoutes() as $route) {
+            $controller = (new \ReflectionClass($route->callback[0]))->getShortName();
+            $method = $route->callback[1];
+            if (!isset($expected[$controller][$method])) {
+                self::assertFalse((bool) preg_match('~^/(clients|produits|commandes|archives|admin)(/|$)~', $route->pattern), 'New business route needs a permission expectation: ' . $route->pattern);
+                continue;
+            }
+            $checked++;
+            self::assertContains(AuthMiddleware::class, $route->middleware);
+            self::assertContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
+            $routeGuard = end($route->middleware);
+            self::assertInstanceOf(\App\Middleware\PermissionMiddleware::class, $routeGuard);
+            $permission = $expected[$controller][$method];
+            self::assertSame($permission, $property->getValue($routeGuard), $route->pattern);
+            foreach (['guest' => null, 'user' => 3, 'manager' => 2, 'admin' => 1] as $role => $id) {
+                $actor = $id;
+                self::assertSame($permissions->allows($role, $permission), $routeGuard->before([]), $role . ': ' . $route->pattern);
+            }
+        }
+        self::assertSame(33, $checked);
+    }
+
 }

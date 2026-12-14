@@ -43,4 +43,27 @@ class EnvTest extends TestCase
         $this->assertSame('world', $_ENV['TEST_QUOTED'] ?? null);
         $this->assertSame('yes', $_ENV['TEST_EXPORT'] ?? null);
     }
+    /** @dataProvider processEnvironmentCases */
+    public function testMappedProcessEnvironmentWinsEvenWithoutEnvFile(bool $missing): void
+    {
+        $name = 'DB_SQLITE_PATH';
+        $previous = getenv($name);
+        $hadEnv = array_key_exists($name, $_ENV);
+        $previousEnv = $_ENV[$name] ?? null;
+        try {
+            putenv($name . '=/tmp/process-database.sqlite');
+            unset($_ENV[$name]);
+            file_put_contents($this->path, "DB_SQLITE_PATH=/tmp/file-database.sqlite\n");
+            Env::load($missing ? $this->path . '.missing' : $this->path);
+            $config = new \App\Utils\Config(\App\Utils\Config::mergeEnv(['database' => ['file_path' => '/tmp/default.sqlite']], $_ENV));
+            self::assertSame('/tmp/process-database.sqlite', $config->get('database.file_path'));
+        } finally {
+            putenv($previous === false ? $name : $name . '=' . $previous);
+            if ($hadEnv) { $_ENV[$name] = $previousEnv; } else { unset($_ENV[$name]); }
+        }
+    }
+
+    /** @return list<array{bool}> */
+    public function processEnvironmentCases(): array { return [[false], [true]]; }
+
 }

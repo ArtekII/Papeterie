@@ -20,3 +20,11 @@ tests/Unit/*
 !tests/JavaScript/
 !tests/Browser/
 Flightphp-Avancement-*.md
+
+.env
+.env.*
+!.env.example
+/app/config/config.php
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm

@@ -96,3 +96,32 @@ Appliquer `php runway migrate`. Le formulaire indique l’état du réseau et co
 La reprise reste possible après actualisation dans le même onglet. Les mots de passe et jetons CSRF ne sont pas stockés. Fermer l’onglet ou désactiver son stockage peut perdre cette reprise. Cette fonctionnalité couvre uniquement la **création de commande** et nécessite JavaScript ; le formulaire classique reste utilisable sans JavaScript.
 
 Test manuel : remplir une commande, passer hors ligne dans les outils du navigateur, envoyer, puis rétablir le réseau et cliquer sur **Réessayer**. Vérifier la saisie conservée et la présence d’une seule commande. Tests : `composer check` et `node --test tests/JavaScript/*.test.cjs`.
+
+## Fonctions non terminées et limites
+
+| Fonction | État / reste à faire |
+|---|---|
+| Envoi réel des e-mails | Simulation locale uniquement ; transport de messagerie à intégrer. |
+| Reprise après coupure réseau | Création de commande couverte ; autres formulaires à étendre. |
+| Gestion des catégories | Modèle et choix dans les produits présents ; écrans de gestion dédiés absents. |
+| Gestion des comptes et droits | Liste et attribution de rôles présentes ; gestion complète des comptes et droits personnalisables absente. |
+| Préférences utilisateur | Aucun écran ni route dédiés actuellement. |
+| Purge automatique de la corbeille | Non implémentée ; suppression définitive manuelle par l’administrateur. |
+| Validation sur téléphone et ordinateur | Relecture manuelle du binôme à effectuer ; ne pas la considérer comme validée par les tests automatisés. |
+
+## Contrôle qualité avant remise
+
+- Exécuter `composer check` et `node --test tests/JavaScript/*.test.cjs` (Node.js nécessaire pour les tests JavaScript).
+- Les tests des routes vérifient les permissions des visiteurs, utilisateurs, gestionnaires et administrateurs sur les routes métier, notamment restauration, suppression définitive et journal. Les tests des services complètent les contrôles de propriété des commandes et des données liées.
+- Ne jamais placer de vrais secrets dans Git. `.env` et ses variantes locales sont ignorés ; `.env.example` reste versionné. `app/config/config.php` est déjà suivi : conserver uniquement des valeurs non sensibles dans ce fichier, même s’il figure désormais dans `.gitignore`. Les identifiants de démonstration ci-dessus et ceux des tests sont publics et réservés aux essais locaux.
+- Le binôme doit encore tester sur téléphone et ordinateur : inscription et connexion, clients et produits, création/modification/statuts des commandes, restauration, journal selon le rôle, et coupure réseau. Noter les appareils, la date et les résultats réels.
+
+Pour vérifier les migrations depuis zéro **sans toucher à la base courante**, sous Bash :
+
+```bash
+quality_tmp=$(mktemp -d)
+DB_DRIVER=sqlite DB_SQLITE_PATH="$quality_tmp/database.sqlite" php runway migrate
+DB_DRIVER=sqlite DB_SQLITE_PATH="$quality_tmp/database.sqlite" php runway migrate
+```
+
+Le premier passage doit appliquer les migrations ; le second doit afficher `No pending migrations.`. Vérifier que le fichier a bien été créé dans le dossier temporaire. Contrôle effectué le 14/12/2026 : huit migrations appliquées sur une base neuve, deuxième passage sans migration, intégrité SQLite et clés étrangères vérifiées sans erreur. Ce contrôle ne remplace pas les parcours manuels.
