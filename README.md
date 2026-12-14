@@ -1,5 +1,7 @@
 # Papeterie
 
+Les [notes de recherche et leurs sources](doc/notes-recherche.md) expliquent les choix techniques et les limites du projet.
+
 ## Prerequis
 
 - PHP **8.2 ou superieur**
