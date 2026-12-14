@@ -31,6 +31,21 @@
         </div>
     </section>
 
+    {% if can_view_indicators|default(false) and low_stock_count|default(0) > 0 %}
+        <section class="dashboard-alerts" aria-label="Alertes du tableau de bord">
+            <div class="alert warning dashboard-alert" role="status">
+                <svg class="alert-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path fill="currentColor" d="M12 2 1 21h22L12 2Zm0 6a1 1 0 0 1 1 1v5a1 1 0 0 1-2 0V9a1 1 0 0 1 1-1Zm0 10.5a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z"/>
+                </svg>
+                <div>
+                    <strong>Stock bas</strong>
+                    <p>{{ low_stock_count|default(0) }} produit{{ low_stock_count|default(0) > 1 ? 's' : '' }} {{ low_stock_count|default(0) > 1 ? 'ont' : 'a' }} un stock inférieur ou égal à {{ low_stock_threshold|default(10) }}.</p>
+                    <a href="{{ base_url }}{{ low_stock_path|default('produits') }}">Voir les produits concernés</a>
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
     {% if can_view_orders|default(false) %}
         <section class="order-panel">
             <div class="section-heading">

@@ -30,6 +30,18 @@ class Dashboard
         return (new Order($this->db))->countActive(null, $from, $to);
     }
 
+    /**
+     * Number of active products whose stock is at or below the threshold.
+     * The comparison runs in SQL so the database does the filtering.
+     */
+    public function lowStockCount(int $threshold): int
+    {
+        return (int) $this->db->fetchField(
+            'SELECT COUNT(*) FROM products WHERE deleted_at IS NULL AND stock <= ?',
+            [$threshold]
+        );
+    }
+
     /** @return array{revenue: string, pending: int} */
     public function indicators(string $from, string $to): array
     {

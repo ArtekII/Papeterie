@@ -14,7 +14,7 @@ function luminance(hex) {
 for (const [foreground, background] of [
     ['ink', 'panel'], ['ink', 'page'], ['ink', 'yellow'], ['ink', 'head'],
     ['ink-soft', 'panel'], ['ink-soft', 'page'], ['muted', 'panel'], ['muted', 'page'],
-    ['danger', 'panel'], ['ink', 'success-bg'], ['ink', 'danger-bg'],
+    ['danger', 'panel'], ['ink', 'success-bg'], ['ink', 'danger-bg'], ['ink', 'yellow-soft'],
 ]) {
     test(`${foreground} / ${background} : contrast >= 4.5`, () => {
         const values = [luminance(colors[foreground]), luminance(colors[background])].sort((a, b) => b - a);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Controller\HomeController;
+use App\Utils\Config;
 use App\Utils\Dashboard;
 use App\Utils\Permissions;
 use flight\database\SimplePdo;
@@ -42,15 +43,19 @@ class HomeControllerTest extends TestCase
             (6, 1, 3, 'delivered', 50, ?, NULL)", [$today . ' 00:00:00', $today . ' 12:00:00', $today . ' 23:59:59']);
     }
 
-    /** @param array<string, mixed> $query */
-    private function show(array $query = [], ?int $actorId = 1, ?Dashboard $dashboard = null): void
+    /**
+     * @param array<string, mixed> $query
+     * @param array<string, mixed> $config
+     */
+    private function show(array $query = [], ?int $actorId = 1, ?Dashboard $dashboard = null, array $config = []): void
     {
         $session = $this->createMock(Session::class);
         $session->method('get')->willReturnCallback(static function (string $key) use ($actorId) { return $key === 'user_id' ? $actorId : null; });
         $app = new Engine();
         $app->map('request', static function () use ($query): object { return (object) ['query' => new \flight\util\Collection($query)]; });
         $app->map('render', function (string $template, array $data): void { self::assertSame('welcome', $template); $this->data = $data; });
-        (new HomeController($app, $this->db, $session, new Permissions(), $dashboard ?? new Dashboard($this->db)))->index();
+        $configBag = new Config(array_replace_recursive(['dashboard' => ['low_stock_threshold' => 10]], $config));
+        (new HomeController($app, $this->db, $session, new Permissions(), $dashboard ?? new Dashboard($this->db), $configBag))->index();
     }
 
     public function testVerifiedManagersAndAdminsGetConsistentIndicatorsAndCharts(): void
@@ -68,11 +73,42 @@ class HomeControllerTest extends TestCase
         }
     }
 
+    public function testLowStockAlertUsesSqlThresholdAndIgnoresArchivedProducts(): void
+    {
+        $this->db->exec("INSERT INTO categories (id, name) VALUES (1, 'Papeterie')");
+        $this->db->exec("INSERT INTO products (category_id, name, price, stock, deleted_at) VALUES
+            (1, 'Rupture', 100, 0, NULL),
+            (1, 'Presque', 100, 5, NULL),
+            (1, 'Limite', 100, 10, NULL),
+            (1, 'Au-dessus', 100, 11, NULL),
+            (1, 'Archive', 100, 3, '2026-01-01 00:00:00')");
+
+        $this->show();
+        self::assertTrue($this->data['can_view_indicators']);
+        self::assertSame(3, $this->data['low_stock_count'], 'stock 0, 5 and 10 are included; 11 and archived are not');
+        self::assertSame(10, $this->data['low_stock_threshold']);
+        self::assertSame('produits?sort=stock&direction=asc&stock_max=10', $this->data['low_stock_path']);
+
+        $this->show([], 1, null, ['dashboard' => ['low_stock_threshold' => 5]]);
+        self::assertSame(2, $this->data['low_stock_count'], 'the configured threshold is applied');
+        self::assertSame(5, $this->data['low_stock_threshold']);
+
+        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $context = ['base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => true,
+            'current_user' => ['name' => 'Admin', 'role' => 'admin'], 'permissions' => (new Permissions())->forRole('admin')];
+        $html = $twig->render('welcome.twig', $this->data + $context);
+        self::assertStringContainsString('Stock bas', $html);
+        self::assertStringContainsString('2 produits ont un stock inférieur ou égal à 5', $html);
+        self::assertStringContainsString('href="/shop/produits?sort=stock&amp;direction=asc&amp;stock_max=5"', $html);
+        self::assertStringContainsString('alert-icon', $html);
+    }
+
     public function testSellerGetsRecentOrdersWithoutQueryingIndicatorsOrCharts(): void
     {
-        $dashboard = $this->getMockBuilder(Dashboard::class)->setConstructorArgs([$this->db])->onlyMethods(['indicators', 'dailyStats'])->getMock();
+        $dashboard = $this->getMockBuilder(Dashboard::class)->setConstructorArgs([$this->db])->onlyMethods(['indicators', 'dailyStats', 'lowStockCount'])->getMock();
         $dashboard->expects($this->never())->method('indicators');
         $dashboard->expects($this->never())->method('dailyStats');
+        $dashboard->expects($this->never())->method('lowStockCount');
         $this->show([], 3, $dashboard);
         self::assertTrue($this->data['can_view_orders']);
         self::assertFalse($this->data['can_view_indicators']);
@@ -87,7 +123,7 @@ class HomeControllerTest extends TestCase
         $this->db->exec("UPDATE users SET deleted_at = '2026-12-11' WHERE id = 2");
         foreach ([null, 4, 5, 2, 999] as $actorId) {
             $dashboard = $this->createMock(Dashboard::class);
-            foreach (['recentOrders', 'countOrders', 'indicators', 'dailyStats'] as $method) $dashboard->expects($this->never())->method($method);
+            foreach (['recentOrders', 'countOrders', 'indicators', 'dailyStats', 'lowStockCount'] as $method) $dashboard->expects($this->never())->method($method);
             $this->show([], $actorId, $dashboard);
             self::assertFalse($this->data['can_view_orders']);
             self::assertFalse($this->data['can_view_indicators']);

@@ -68,6 +68,15 @@ n’ont pas été modifiés :
 La connexion est accessible sur `/connexion` et l’inscription sur `/inscription`.
 Ces comptes sont réservés au développement local.
 
+## Alertes du tableau de bord
+
+Les gestionnaires et administrateurs voient une alerte **Stock bas** sur le tableau
+de bord lorsque des produits actifs ont un stock inférieur ou égal au seuil. Le
+seuil vaut `10` par défaut ; il se règle avec `dashboard.low_stock_threshold` dans
+`app/config/config.php` ou avec la variable `DASHBOARD_LOW_STOCK_THRESHOLD`. Le
+lien de l’alerte ouvre la liste des produits filtrée (`produits?stock_max=…`).
+Le comptage est effectué par la base de données.
+
 ## Fichiers SQL
 
 - `migrations/` : référence utilisée par `php runway migrate`, avec historique.

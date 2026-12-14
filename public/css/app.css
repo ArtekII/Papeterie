@@ -105,7 +105,11 @@ code { background: var(--head); padding: 2px 6px; border-radius: 4px; font-size:
 .alert ul { padding-left: 18px; margin-top: 4px; }
 .alert.success { background: var(--success-bg); border-color: #cce2d6; border-left-color: var(--success); color: var(--ink); }
 .alert.error { background: var(--danger-bg); border-color: #f0cfcd; border-left-color: var(--danger); color: var(--ink); }
+.alert.warning { background: var(--yellow-soft); border-color: #e6d88a; border-left-color: #b58900; color: var(--ink); }
 .alert strong { display: block; }
+.dashboard-alerts { margin-bottom: 20px; }
+.dashboard-alert { display: flex; align-items: flex-start; gap: 12px; }
+.alert-icon { width: 24px; height: 24px; flex: 0 0 24px; margin-top: 1px; color: var(--ink); }
 
 /* ----- Forms ----- */
 .form { max-width: 460px; }

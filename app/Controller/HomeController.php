@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Model\User;
+use App\Utils\Config;
 use App\Utils\Dashboard;
 use App\Utils\OrderWorkflow;
 use App\Utils\Permissions;
@@ -32,13 +33,17 @@ class HomeController
     /** @var Permissions */
     private $permissions;
 
-    public function __construct(Engine $app, SimplePdo $db, Session $session, Permissions $permissions, Dashboard $dashboard)
+    /** @var Config */
+    private $config;
+
+    public function __construct(Engine $app, SimplePdo $db, Session $session, Permissions $permissions, Dashboard $dashboard, Config $config)
     {
         $this->app = $app;
         $this->dashboard = $dashboard;
         $this->db = $db;
         $this->session = $session;
         $this->permissions = $permissions;
+        $this->config = $config;
     }
 
     public function index(): void
@@ -63,6 +68,19 @@ class HomeController
         $canViewOrders = $this->permissions->allows($role, 'orders.view');
         $canViewIndicators = $this->permissions->allows($role, 'dashboard.indicators');
         $canViewCharts = $this->permissions->allows($role, 'dashboard.charts');
+
+        $lowStockThreshold = $this->lowStockThreshold();
+        $lowStockCount = 0;
+        $lowStockPath = '';
+        if ($canViewIndicators) {
+            $lowStockCount = $this->dashboard->lowStockCount($lowStockThreshold);
+            $lowStockPath = 'produits?' . http_build_query(
+                ['sort' => 'stock', 'direction' => 'asc', 'stock_max' => $lowStockThreshold],
+                '',
+                '&',
+                PHP_QUERY_RFC3986
+            );
+        }
 
         $ordersCount = 0;
         if ($canViewOrders) {
@@ -97,11 +115,25 @@ class HomeController
             'chart_max_orders' => $chartMaxOrders,
             'can_view_orders' => $canViewOrders,
             'can_view_indicators' => $canViewIndicators, 'can_view_charts' => $canViewCharts,
+            'low_stock_count' => $lowStockCount,
+            'low_stock_threshold' => $lowStockThreshold,
+            'low_stock_path' => $lowStockPath,
             'verification_required' => $user !== null && $user->email_verified_at === null,
             'period_error' => $canViewOrders ? $periodError : '',
             'orders_path' => 'commandes?' . http_build_query(['date_from' => $from, 'date_to' => $to], '', '&', PHP_QUERY_RFC3986),
             'status_labels' => OrderWorkflow::LABELS,
         ]);
+    }
+
+    /** Read the configured threshold, falling back to 10 when invalid. */
+    private function lowStockThreshold(): int
+    {
+        $raw = $this->config->get('dashboard.low_stock_threshold', 10);
+        if (!is_numeric($raw)) {
+            return 10;
+        }
+
+        return max(0, (int) $raw);
     }
 
     /**

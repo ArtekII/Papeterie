@@ -269,7 +269,31 @@ class ProductControllerTest extends TestCase
     );
 }
 
-public function testIndexSortsBeforePagination(): void
+    public function testIndexFiltersByMaximumStock(): void
+    {
+        $this->db->exec("INSERT INTO products (category_id, name, price, stock) VALUES (2, 'Crayon', 100, 5)");
+
+        $this->request(['stock_max' => '10'], []);
+        $this->controller()->index();
+
+        self::assertSame(1, $this->rendered['total']);
+        self::assertSame(['Crayon'], array_column($this->rendered['products'], 'name'));
+        self::assertSame(10, $this->rendered['stock_max']);
+
+        $this->request(['stock_max' => '0'], []);
+        $this->controller()->index();
+        self::assertSame(0, $this->rendered['total'], 'zero is a valid threshold and excludes every product with stock > 0');
+        self::assertSame(0, $this->rendered['stock_max']);
+
+        foreach (['abc', '-1', '1.5'] as $invalid) {
+            $this->request(['stock_max' => $invalid], []);
+            $this->controller()->index();
+            self::assertSame(3, $this->rendered['total'], "$invalid is ignored");
+            self::assertNull($this->rendered['stock_max']);
+        }
+    }
+
+    public function testIndexSortsBeforePagination(): void
 {
     for ($i = 1; $i <= 11; $i++) {
         $this->db->exec(

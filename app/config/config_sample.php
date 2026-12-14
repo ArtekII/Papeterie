@@ -38,6 +38,10 @@ return [
         // null = system temp /flight_sessions (see flightphp/session docs)
         'save_path' => null,
     ],
+    'dashboard' => [
+        // Products with a stock at or below this value are flagged as low stock.
+        'low_stock_threshold' => 10,
+    ],
     'runway' => [
         'index_root' => 'public/index.php',
         'app_root' => 'app/',

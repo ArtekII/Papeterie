@@ -5,9 +5,11 @@
 {% block body %}
 {% set can_create = permissions['products.create']|default(false) %}
 {% set can_update = permissions['products.update']|default(false) %}
+{% set stock_max = stock_max|default(null) %}
 {% set list_query = {
     'q': q,
     'category_id': category_id,
+    'stock_max': stock_max,
     'sort': sort,
     'direction': direction
 } %}
@@ -21,6 +23,7 @@
         <form method="get" action="{{ base_url }}produits" class="form">
             <input type="hidden" name="sort" value="{{ sort }}">
             <input type="hidden" name="direction" value="{{ direction }}">
+            {% if stock_max is not null %}<input type="hidden" name="stock_max" value="{{ stock_max }}">{% endif %}
         <div class="field">
             <label for="product-search">Rechercher un produit</label>
             <input
@@ -61,9 +64,13 @@
         </div>
     </form>
 
+    {% if stock_max is not null %}
+        <p class="hint">Filtre actif : stock inférieur ou égal à {{ stock_max }}. <a href="{{ base_url }}produits">Voir tous les produits</a></p>
+    {% endif %}
+
     {% if products is empty %}
         <div class="empty-state">
-            {% if q != '' or category_id is not null %}
+            {% if q != '' or category_id is not null or stock_max is not null %}
     <h2>Aucun produit ne correspond aux critères</h2>
     <p>
         Reessayer,

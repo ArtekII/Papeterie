@@ -55,6 +55,16 @@ class ProductController
 
         $categoryId = $categoryId === false ? null : $categoryId;
 
+        $rawStockMax = $this->app->request()->query['stock_max'] ?? '';
+
+        $stockMax = filter_var(
+            $rawStockMax,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 0]]
+        );
+
+        $stockMax = $stockMax === false ? null : $stockMax;
+
         $rawSort = $this->app->request()->query['sort'] ?? 'id';
 
         $sort = is_string($rawSort)
@@ -70,7 +80,7 @@ class ProductController
             $page = 1;
         }
 
-        $total = $this->products()->countActive($search, $categoryId);
+        $total = $this->products()->countActive($search, $categoryId, $stockMax);
         $totalPages = max(1, (int) ceil($total / self::PER_PAGE));
         if ($page > $totalPages) {
             $page = $totalPages;
@@ -82,7 +92,8 @@ class ProductController
             $search, 
             $categoryId, 
             $sort, 
-            $direction);
+            $direction,
+            $stockMax);
 
         $this->app->render('products/index', [
             'q' => $search,
@@ -95,6 +106,7 @@ class ProductController
             'flash' => $this->pullFlash(),
             'categories' => $this->activeCategories(),
             'category_id' => $categoryId,
+            'stock_max' => $stockMax,
             'sort' => $sort,
             'direction' => $direction,
         ]);
