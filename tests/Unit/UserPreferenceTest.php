@@ -63,4 +63,24 @@ class UserPreferenceTest extends TestCase
         $preference->notifications_enabled = 0;
         self::assertFalse($preference->notificationsEnabled());
     }
+    public function testInvalidLanguagePreservesNotificationsOutsideTheErrorMessages(): void
+    {
+        $app = new \flight\Engine();
+        $response = new \flight\net\Response();
+        $app->map('response', static function () use ($response) { return $response; });
+        $request = new \stdClass();
+        $request->data = new \flight\util\Collection(['language' => 'invalid', 'notifications' => '0']);
+        $app->map('request', static function () use ($request) { return $request; });
+        $rendered = [];
+        $app->map('render', static function (string $template, array $data) use (&$rendered): void { $rendered = $data; });
+        $session = $this->createMock(\flight\Session::class);
+        $session->method('get')->with('user_id')->willReturn(3);
+        $controller = new \App\Controller\PreferencesController($app, $this->db, $session, new \App\Utils\Config([]));
+        $controller->save();
+        self::assertSame(422, $response->status());
+        self::assertSame(['language' => 'preferences.error.language'], $rendered['errors']);
+        self::assertFalse($rendered['notifications']);
+        self::assertNull((new UserPreference($this->db))->findByUserId(3));
+    }
+
 }
