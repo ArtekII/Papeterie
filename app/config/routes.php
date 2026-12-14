@@ -53,6 +53,7 @@ $router->group('', function (Router $router) use ($guard) {
         $router->post('/archives/@type/@id:[0-9]+/archiver', [ArchiveController::class, 'archive'])->addMiddleware($guard->requiring('archives.view'));
         $router->get('/archives/@type/@id:[0-9]+/supprimer', [ArchiveController::class, 'confirmPurge'])->addMiddleware($guard->requiring('archives.purge'));
         $router->post('/archives/@type/@id:[0-9]+/supprimer', [ArchiveController::class, 'purge'])->addMiddleware($guard->requiring('archives.purge'));
+        $router->post('/archives/@type/@id:[0-9]+/restaurer', [ArchiveController::class, 'restore'])->addMiddleware($guard->requiring('archives.restore'));
         $router->post('/deconnexion', [AuthController::class, 'logout'])->addMiddleware($guard->requiring('auth.logout'));
 
         $router->get('/commandes', [OrderController::class, 'index'])->addMiddleware($guard->requiring('orders.view'));

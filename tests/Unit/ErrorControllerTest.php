@@ -19,7 +19,7 @@ class ErrorControllerTest extends TestCase
         $response = new Response();
         $response->write('PRIVATE SQL password_hash /secret/path.php');
         $app->map('response', static function () use ($response): Response { return $response; });
-        $twig = new Environment(new FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $app->map('render', static function (string $template) use ($twig, $response): void {
             $response->write($twig->render($template . '.twig', ['base_url' => '/shop/', 'csp_nonce' => 'nonce']));
         });

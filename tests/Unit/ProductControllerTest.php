@@ -241,7 +241,7 @@ class ProductControllerTest extends TestCase
 
     public function testControllerOutputRendersInTheRealTemplates(): void
     {
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $globals = ['base_url' => '/', 'csp_nonce' => 'n', 'authenticated' => true, 'logout_csrf' => 't', 'form_csrf' => 't',
             'permissions' => (new \App\Utils\Permissions())->forRole('manager'), 'current_user' => null];
         $pages = [['index', [], 'products/index'], ['show', ['2'], 'products/show'], ['edit', ['2'], 'products/form'], ['create', [], 'products/form']];

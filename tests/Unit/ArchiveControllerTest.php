@@ -76,7 +76,7 @@ class ArchiveControllerTest extends TestCase
 
     private function html(string $role = 'admin'): string
     {
-        $twig = new Environment(new FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         return $twig->render($this->template . '.twig', [
             'base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => true, 'current_user' => null,
             'logout_csrf' => 'csrf', 'form_csrf' => 'csrf', 'permissions' => (new Permissions())->forRole($role),
@@ -198,5 +198,16 @@ class ArchiveControllerTest extends TestCase
         $this->request(['type' => 'clients', 'etat' => 'archives']);
         $this->controller->index();
         return $this->html();
+    }
+
+    public function testRestoreRedirectsBackToCorbeilleAndShowsSuccess(): void
+    {
+        $this->controller->archive('clients', '2');
+        $this->controller->restore('clients', '2');
+        self::assertSame(303, $this->response->status());
+        self::assertSame('/shop/archives?type=clients&etat=archives', $this->response->getHeader('Location'));
+        self::assertNull($this->db->fetchField('SELECT deleted_at FROM clients WHERE id=2'));
+        self::assertSame('Élément restauré.', $this->values['archive_notice']);
+        self::assertSame('restore', $this->db->fetchField('SELECT action FROM audit_logs ORDER BY id DESC LIMIT 1'));
     }
 }

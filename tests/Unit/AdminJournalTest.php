@@ -131,7 +131,7 @@ class AdminJournalTest extends TestCase
     {
         $this->db->exec("UPDATE users SET name = '<script>bad</script>' WHERE id = 3");
         for ($i = 0; $i < 26; $i++) $this->audit->loginFailed(3);
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $context = ['base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => true, 'form_csrf' => 'csrf', 'permissions' => ['audit.view' => true]];
         $html = $twig->render('admin/journal.twig', $context + $this->journal->listing(1, ['action' => 'login_failed', 'user_id' => '3']));
         self::assertStringContainsString('&lt;script&gt;bad&lt;/script&gt;', $html);

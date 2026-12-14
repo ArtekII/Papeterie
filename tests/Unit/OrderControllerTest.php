@@ -75,7 +75,7 @@ class OrderControllerTest extends TestCase
      */
     private function request(array $query, array $data = []): void
     {
-        $request = new class ($query, $data) {
+        $request = new class ($query, $data + ['request_key' => str_repeat('a', 64)]) {
             /** @var array<string, mixed> */
             public $query;
 
@@ -431,7 +431,7 @@ class OrderControllerTest extends TestCase
         $this->controller(2)->show('1');
         self::assertSame(['validated', 'delivered'], array_column($this->rendered['status_history'], 'new_status'));
         self::assertSame(['Vendeur', 'Hery'], array_column($this->rendered['status_history'], 'user_name'));
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $html = $twig->render('orders/show.twig', $this->rendered + ['base_url' => '/', 'csp_nonce' => 'nonce', 'authenticated' => false, 'form_csrf' => 'csrf', 'permissions' => []]);
         self::assertStringContainsString('Historique des statuts', $html);
         self::assertStringContainsString('11/12/2026 10:00:00', $html);
@@ -539,7 +539,7 @@ class OrderControllerTest extends TestCase
 
     public function testStatusErrorsAreRenderedBesideAvailableActionsAndRemainVisibleForFinalOrders(): void
     {
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $globals = ['base_url' => '/', 'csp_nonce' => 'n', 'authenticated' => true, 'logout_csrf' => 't', 'form_csrf' => 't',
             'permissions' => (new Permissions())->forRole('user'), 'current_user' => null];
         foreach (['draft' => 'delivered', 'cancelled' => 'validated'] as $status => $target) {
@@ -566,7 +566,7 @@ class OrderControllerTest extends TestCase
 
     public function testControllerOutputRendersInTheRealTemplates(): void
     {
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $globals = ['base_url' => '/', 'csp_nonce' => 'n', 'authenticated' => true, 'logout_csrf' => 't', 'form_csrf' => 't',
             'permissions' => (new Permissions())->forRole('manager'), 'current_user' => null];
         $pages = [['index', [], 'orders/index'], ['show', ['1'], 'orders/show'], ['show', ['2'], 'orders/show'],
@@ -577,4 +577,43 @@ class OrderControllerTest extends TestCase
             self::assertStringContainsString('Commande', $html, $template);
         }
     }
+    public function testJsonCreationAndRetryReturnTheSameOrder(): void
+    {
+        $payloads = [];
+        $this->app->map('json', static function (array $payload, int $status = 200) use (&$payloads): void {
+            $payloads[] = [$status, $payload];
+        });
+        $data = ['_response' => 'json', 'action' => 'save', 'client_id' => '1',
+            'lines' => [['product_id' => '1', 'quantity' => '2']]];
+        $this->request([], $data);
+        $controller = $this->controller(2);
+        $controller->store();
+        $controller->store();
+        self::assertSame($payloads[0], $payloads[1]);
+        self::assertSame(200, $payloads[0][0]);
+        self::assertTrue($payloads[0][1]['ok']);
+        self::assertSame(4, (int) $this->db->fetchField('SELECT COUNT(*) FROM orders'));
+        $this->request([], array_replace($data, ['client_id' => '2']));
+        $controller->store();
+        self::assertSame(409, $payloads[2][0]);
+    }
+
+    public function testJsonValidationAndMissingKeyNeverCreateAnOrder(): void
+    {
+        $payloads = [];
+        $this->app->map('json', static function (array $payload, int $status = 200) use (&$payloads): void {
+            $payloads[] = [$status, $payload];
+        });
+        $data = ['_response' => 'json', 'client_id' => '1', 'lines' => [['product_id' => '1', 'quantity' => '0']]];
+        $this->request([], $data);
+        $controller = $this->controller(2);
+        $controller->store();
+        self::assertSame(422, $payloads[0][0]);
+        self::assertArrayHasKey('lines.0.quantity', $payloads[0][1]['field_errors']);
+        $this->request([], $data + ['request_key' => '']);
+        $controller->store();
+        self::assertSame(422, $payloads[1][0]);
+        self::assertSame(3, (int) $this->db->fetchField('SELECT COUNT(*) FROM orders'));
+    }
+
 }

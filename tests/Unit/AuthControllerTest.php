@@ -954,7 +954,7 @@ class AuthControllerTest extends TestCase
 
     public function testNavigationAndAccountTemplatesEscapeOutput(): void
     {
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $context = ['base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => false,
             'error' => '', 'email' => 'alice@example.com', 'csrf_token' => 'token'];
         $html = $twig->render('auth/login.twig', $context);

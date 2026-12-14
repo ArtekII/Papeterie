@@ -1,4 +1,4 @@
--- Schema metier SQLite incluant les migrations 20261208092844, 20261211000000, 20261211000001, 20261211000002 et 20261214000000.
+-- Schéma métier SQLite : migrations métier jusqu’au 20261214000001, préférences utilisateur et restauration incluses.
 -- Import manuel sur une base de demonstration vide uniquement ; ne pas combiner avec runway migrate.
 -- SQLite migration: papeterie schema
 PRAGMA foreign_keys = ON;
@@ -91,7 +91,7 @@ CREATE INDEX idx_reset_requests_email_date ON password_reset_requests(email_hash
 
 CREATE TABLE audit_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    action TEXT NOT NULL CHECK (action IN ('login_failed', 'soft_delete', 'permanent_delete', 'role_changed')),
+    action TEXT NOT NULL CHECK (action IN ('login_failed', 'soft_delete', 'permanent_delete', 'role_changed', 'restore')),
     user_id INTEGER,
     entity_type TEXT NOT NULL,
     entity_id INTEGER,
@@ -123,3 +123,16 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
+
+-- A request and its order are committed together, to make retries safe.
+CREATE TABLE order_creation_requests (
+    user_id INTEGER NOT NULL,
+    request_key TEXT NOT NULL,
+    payload_hash TEXT NOT NULL,
+    order_id INTEGER,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, request_key),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL
+);
+CREATE INDEX idx_order_creation_request_order ON order_creation_requests(order_id);
