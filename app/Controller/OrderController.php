@@ -138,19 +138,54 @@ class OrderController
             $this->app->halt(403, 'Accès interdit.');
             return;
         }
+        $requestKey = $data['request_key'];
+        if (!is_string($requestKey) || preg_match('/^[a-f0-9]{64}$/D', $requestKey) !== 1) {
+            $errors = ['Le formulaire est incomplet ou a expiré. Rechargez-le avant de réessayer.'];
+            if ($this->jsonCreation()) {
+                $this->app->json(['ok' => false, 'errors' => $errors, 'field_errors' => []], 422);
+            } else {
+                $this->app->response()->status(422);
+                $this->form($clientId, $rows, $errors);
+            }
+            return;
+        }
         try {
-            $id = $this->creator->create($userId, $clientId, $rows);
+            $id = $this->creator->create($userId, $clientId, $rows, $requestKey);
         } catch (OrderValidationException $exception) {
+            if ($this->jsonCreation()) {
+                $this->app->json(['ok' => false, 'errors' => $exception->errors(), 'field_errors' => $exception->fieldErrors()], 422);
+                return;
+            }
             $this->app->response()->status(422);
             $this->form($clientId, $rows, $exception->errors(), null, $exception->fieldErrors());
             return;
         } catch (DomainException $exception) {
-            $this->app->halt(403, 'Accès interdit.');
+            $status = in_array($exception->getCode(), [403, 409, 422], true) ? $exception->getCode() : 403;
+            if ($this->jsonCreation()) {
+                $this->app->json(['ok' => false, 'errors' => [$exception->getMessage()]], $status);
+            } else {
+                $this->app->halt($status, $exception->getMessage());
+            }
             return;
         }
         $this->session->set('order_created', $id);
+        if ($this->jsonCreation()) {
+            $this->app->json(['ok' => true, 'order_id' => $id, 'redirect' => $this->orderUrl($id)]);
+            return;
+        }
         $this->app->response()->status(303);
         $this->app->response()->header('Location', $this->orderUrl($id));
+    }
+
+    private function jsonCreation(): bool
+    {
+        return $this->app->request()->data['_response'] === 'json';
+    }
+
+    private function creationKey(): string
+    {
+        $key = $this->app->request()->data['request_key'];
+        return is_string($key) && preg_match('/^[a-f0-9]{64}$/D', $key) === 1 ? $key : bin2hex(random_bytes(32));
     }
 
     /** @param string|int $id Route parameter */
@@ -340,6 +375,8 @@ class OrderController
             'price_snapshots' => $snapshots,
             'client_id' => $clientId, 'lines' => $rows !== [] ? $rows : [['product_id' => '', 'quantity' => '1']], 'errors' => $errors,
             'field_errors' => $fieldErrors,
+            'request_key' => $order === null ? $this->creationKey() : '',
+            'request_owner' => (int) $this->session->get('user_id'),
         ]);
     }
 

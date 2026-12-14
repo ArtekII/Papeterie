@@ -31,18 +31,19 @@ class SqlDistributionTest extends TestCase
     public function testDistributedSchemaAndSeedMatchTheBusinessMigrations(): void
     {
         $migration = $this->database('migrations/20261208092844_create_papeterie_schema.sql', 'migrations/20261208092845_seed_papeterie.sql',
-            ['migrations/20261211000000_add_password_reset_columns.sql', 'migrations/20261211000001_email_verification_and_request_limits.sql', 'migrations/20261211000002_audit_and_order_history.sql', 'migrations/20261214000000_allow_restore_in_audit_log.sql']);
+            ['migrations/20261211000000_add_password_reset_columns.sql', 'migrations/20261211000001_email_verification_and_request_limits.sql', 'migrations/20261211000002_audit_and_order_history.sql', 'migrations/20261214000000_allow_restore_in_audit_log.sql', 'migrations/20261214000001_order_creation_requests.sql']);
         $snapshot = $this->database('schema.sql', 'seed.sql');
         $catalog = "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name";
         self::assertSame($this->query($migration, $catalog)->fetchAll(PDO::FETCH_ASSOC), $this->query($snapshot, $catalog)->fetchAll(PDO::FETCH_ASSOC));
-        foreach (['users', 'clients', 'categories', 'products', 'orders', 'order_lines', 'password_reset_requests', 'audit_logs', 'order_status_history'] as $table) {
+        foreach (['users', 'clients', 'categories', 'products', 'orders', 'order_lines', 'password_reset_requests', 'audit_logs', 'order_status_history', 'order_creation_requests'] as $table) {
             foreach (['table_info', 'foreign_key_list', 'index_list'] as $pragma) {
                 $sql = 'PRAGMA ' . $pragma . '(' . $table . ')';
                 self::assertSame($this->query($migration, $sql)->fetchAll(PDO::FETCH_ASSOC), $this->query($snapshot, $sql)->fetchAll(PDO::FETCH_ASSOC));
             }
-            $query = $this->query($snapshot, 'SELECT * FROM ' . $table . ' ORDER BY id');
+            $order = $table === 'order_creation_requests' ? 'user_id, request_key' : 'id';
+            $query = $this->query($snapshot, 'SELECT * FROM ' . $table . ' ORDER BY ' . $order);
             $copy = $query->fetchAll(PDO::FETCH_ASSOC);
-            $original = $this->query($migration, 'SELECT * FROM ' . $table . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            $original = $this->query($migration, 'SELECT * FROM ' . $table . ' ORDER BY ' . $order)->fetchAll(PDO::FETCH_ASSOC);
             // Runtime seed timestamps may cross a second boundary between databases.
             $normalize = static function (array $rows): array {
                 return array_map(static function (array $row): array {

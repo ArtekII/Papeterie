@@ -89,3 +89,10 @@ Les demandes de réinitialisation sont limitées à **3 par adresse sur 15 minut
 
 Vérification rapide : créer un compte, constater le blocage de `/clients`, confirmer le lien simulé, puis accéder à `/clients`. Tester ensuite un changement d’adresse et vérifier que l’ancien e-mail fonctionne jusqu’à confirmation. `composer check` couvre également les liens expirés, les réutilisations, les conflits d’adresse et les quotas.
 
+## Perte de connexion lors de la création d’une commande
+
+Appliquer `php runway migrate`. Le formulaire indique l’état du réseau et conserve le client et les lignes dans l’onglet (`sessionStorage`). Après une coupure ou un délai dépassé, cliquer sur **Réessayer** : la même demande retrouve la commande déjà enregistrée, sans doublon. Les champs restent bloqués tant que le résultat est incertain ; une erreur de validation permet de les corriger. Le retour du réseau ne déclenche aucun envoi automatique.
+
+La reprise reste possible après actualisation dans le même onglet. Les mots de passe et jetons CSRF ne sont pas stockés. Fermer l’onglet ou désactiver son stockage peut perdre cette reprise. Cette fonctionnalité couvre uniquement la **création de commande** et nécessite JavaScript ; le formulaire classique reste utilisable sans JavaScript.
+
+Test manuel : remplir une commande, passer hors ligne dans les outils du navigateur, envoyer, puis rétablir le réseau et cliquer sur **Réessayer**. Vérifier la saisie conservée et la présence d’une seule commande. Tests : `composer check` et `node --test tests/JavaScript/*.test.cjs`.

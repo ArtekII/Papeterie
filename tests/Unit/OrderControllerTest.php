@@ -75,7 +75,7 @@ class OrderControllerTest extends TestCase
      */
     private function request(array $query, array $data = []): void
     {
-        $request = new class ($query, $data) {
+        $request = new class ($query, $data + ['request_key' => str_repeat('a', 64)]) {
             /** @var array<string, mixed> */
             public $query;
 
@@ -577,4 +577,43 @@ class OrderControllerTest extends TestCase
             self::assertStringContainsString('Commande', $html, $template);
         }
     }
+    public function testJsonCreationAndRetryReturnTheSameOrder(): void
+    {
+        $payloads = [];
+        $this->app->map('json', static function (array $payload, int $status = 200) use (&$payloads): void {
+            $payloads[] = [$status, $payload];
+        });
+        $data = ['_response' => 'json', 'action' => 'save', 'client_id' => '1',
+            'lines' => [['product_id' => '1', 'quantity' => '2']]];
+        $this->request([], $data);
+        $controller = $this->controller(2);
+        $controller->store();
+        $controller->store();
+        self::assertSame($payloads[0], $payloads[1]);
+        self::assertSame(200, $payloads[0][0]);
+        self::assertTrue($payloads[0][1]['ok']);
+        self::assertSame(4, (int) $this->db->fetchField('SELECT COUNT(*) FROM orders'));
+        $this->request([], array_replace($data, ['client_id' => '2']));
+        $controller->store();
+        self::assertSame(409, $payloads[2][0]);
+    }
+
+    public function testJsonValidationAndMissingKeyNeverCreateAnOrder(): void
+    {
+        $payloads = [];
+        $this->app->map('json', static function (array $payload, int $status = 200) use (&$payloads): void {
+            $payloads[] = [$status, $payload];
+        });
+        $data = ['_response' => 'json', 'client_id' => '1', 'lines' => [['product_id' => '1', 'quantity' => '0']]];
+        $this->request([], $data);
+        $controller = $this->controller(2);
+        $controller->store();
+        self::assertSame(422, $payloads[0][0]);
+        self::assertArrayHasKey('lines.0.quantity', $payloads[0][1]['field_errors']);
+        $this->request([], $data + ['request_key' => '']);
+        $controller->store();
+        self::assertSame(422, $payloads[1][0]);
+        self::assertSame(3, (int) $this->db->fetchField('SELECT COUNT(*) FROM orders'));
+    }
+
 }
