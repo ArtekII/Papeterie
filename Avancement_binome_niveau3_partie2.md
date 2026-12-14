@@ -98,7 +98,7 @@ SELECT COUNT(*) FROM orders WHERE deleted_at IS NULL AND status = 'validated' AN
 
 | Fonction | Fait | Date | Réalisé par (ETU 1, ETU 2 ou les deux) |
 |---|---|---|---|
-| Table des préférences (par exemple `UserPreference`) ajoutée au schéma | [ ] | … | … |
+| Table des préférences (par exemple `UserPreference`) ajoutée au schéma | [x] | 2026-12-14 | … |
 | Choix de la langue (au moins deux langues pour les libellés principaux) | [ ] | … | … |
 | Activation et désactivation des notifications | [ ] | … | … |
 | Préférences enregistrées côté serveur | [ ] | … | … |

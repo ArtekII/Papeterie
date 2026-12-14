@@ -1,4 +1,4 @@
--- Schema metier SQLite incluant les migrations 20261208092844, 20261211000000, 20261211000001 et 20261211000002.
+-- Schema metier SQLite incluant les migrations 20261208092844, 20261211000000, 20261211000001, 20261211000002 et 20261214000000.
 -- Import manuel sur une base de demonstration vide uniquement ; ne pas combiner avec runway migrate.
 -- SQLite migration: papeterie schema
 PRAGMA foreign_keys = ON;
@@ -113,3 +113,13 @@ CREATE TABLE order_status_history (
     FOREIGN KEY (order_id) REFERENCES orders(id)
 );
 CREATE INDEX idx_order_history_date ON order_status_history(order_id, created_at, id);
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE,
+    language TEXT NOT NULL DEFAULT 'fr' CHECK (language IN ('fr', 'en')),
+    notifications_enabled INTEGER NOT NULL DEFAULT 1 CHECK (notifications_enabled IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
