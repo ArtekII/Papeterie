@@ -58,6 +58,7 @@ app/
 │   ├── OrderController.php        ← pages HTML existantes
 │   └── Api/
 │       ├── ApiResponder.php       ← réponses JSON (Engine injecté, pas de Flight::)
+│       ├── ApiErrorHandler.php    ← 404/405/500 JSON sous /api
 │       ├── V1/OrderControllerV1.php
 │       ├── V1/OrderPresenterV1.php
 │       ├── V2/OrderControllerV2.php
@@ -223,7 +224,7 @@ curl -i -H "Authorization: Bearer test-token" http://127.0.0.1:8002/api/v1/comma
 
 ---
 
-## Partie 3 — Codes HTTP et ressource introuvable 
+## Partie 3 — Codes HTTP et ressource introuvable
 
 Un webservice communique d'abord par ses **codes de statut**.
 
@@ -239,45 +240,47 @@ Un webservice communique d'abord par ses **codes de statut**.
 
 ### Travail à faire
 
-1. Complétez `lire()` : si l'identifiant n'existe pas, répondez `404` avec un corps JSON.
-2. Créez `api/Reponse.php` pour éviter de répéter le code :
+1. Le `404` de `OrderControllerV1::show()` existait déjà depuis la partie 2 ; il utilise maintenant le service commun de réponse JSON.
+2. Créez `app/Controller/Api/ApiResponder.php` (Engine injecté, enregistré comme service partagé dans `services.php`) :
 
 ```php
-<?php
-class Reponse
+public function ok($data, int $code = 200): void
 {
-    public static function ok($data, int $code = 200): void
-    {
-        Flight::json($data, $code);
-    }
+    $this->app->json($data, $code);
+}
 
-    public static function erreur(string $message, int $code): void
-    {
-        Flight::json(['erreur' => $message], $code);
-    }
+public function error(string $message, int $code): void
+{
+    $this->ok(['erreur' => $message], $code);
+}
+
+public function haltError(string $message, int $code): void
+{
+    $this->app->jsonHalt(['erreur' => $message], $code);
 }
 ```
 
-3. Faites en sorte qu'une URL inexistante sous `/api` renvoie du **JSON** (et non la page d'erreur HTML) :
+`haltError()` sert au middleware d'authentification, qui doit arrêter la chaîne sans que Flight remplace le corps par son `403` par défaut.
 
-```php
-Flight::map('notFound', function () {
-    if (str_starts_with(Flight::request()->url, '/api')) {
-        Reponse::erreur('Route introuvable', 404);
-    } else {
-        // page 404 HTML existante
-    }
-});
-```
+3. Créez `app/Controller/Api/ApiErrorHandler.php` avec `notFound()`, `methodNotFound(Route $route)` et `serverError()`. Ces méthodes ne répondent en JSON que si l'URL commence par `/api` ; sinon elles laissent Flight et `errors/not_found.twig` gérer les pages HTML.
+4. Dans `services.php`, branchez les handlers sur `notFound`, `methodNotFound` et `error`. Pour une méthode refusée, conservez l'en-tête `Allow` avant d'envoyer le JSON `405`.
+5. Injectez `ApiResponder` dans `OrderControllerV1` et `ApiAuthMiddleware` (substitution Dice), afin que succès et erreurs aient exactement le même format.
 
 ### Vérification
 
 ```bash
-curl -i http://localhost:8000/api/v1/commandes/99999     # 404 + JSON
-curl -i http://localhost:8000/api/v1/inconnu             # 404 + JSON
+API_TOKEN=test-token php -d variables_order=EGPCS -S 127.0.0.1:8004 -t public
+curl -i -H "Authorization: Bearer test-token" http://127.0.0.1:8004/api/v1/commandes/99999
+# 404, Content-Type: application/json, {"erreur":"Commande introuvable"}
+curl -i http://127.0.0.1:8004/api/v1/inconnu
+# 404, Content-Type: application/json, {"erreur":"Route introuvable"}
+curl -i -X POST -H "Authorization: Bearer test-token" http://127.0.0.1:8004/api/v1/commandes
+# 405, Allow: GET, HEAD, OPTIONS, {"erreur":"Méthode non autorisée"}
 ```
 
-**Commit** : `feat(api): réponses d'erreur JSON`
+Les erreurs 500 de l'API passent aussi par `ApiResponder` : le visiteur reçoit `{"erreur":"Erreur interne"}` sans détail technique.
+
+**Commit** : `42d2e4c` — `feat: uniformiser les erreurs API`
 
 ---
 

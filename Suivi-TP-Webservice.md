@@ -17,7 +17,7 @@
 | 0 | Préparation | Fait | 25 | aa01b2a, 2fad04b |
 | 1 | Isoler le modèle | Fait | 20 | e0384bb |
 | 2 | Première route API v1 | Fait | 35 | fe2dff0 |
-| 3 | Codes HTTP et erreurs JSON | À faire | | |
+| 3 | Codes HTTP et erreurs JSON | Fait | 25 | 42d2e4c |
 | 4 | POST, PUT, DELETE | À faire | | |
 | 5 | Validation et format d'erreur v1 | À faire | | |
 | 6 | Pourquoi versionner (exercice) | À faire | | |
@@ -70,7 +70,17 @@ composer check → OK (281 tests, 3431 assertions, PHPStan sans erreur)
 ### Partie 3 — 404 JSON
 
 ```
-(commande + réponse)
+API_TOKEN=test-token php -d variables_order=EGPCS -S 127.0.0.1:8004 -t public
+curl -i -H "Authorization: Bearer test-token" http://127.0.0.1:8004/api/v1/commandes/99999
+  → 404, Content-Type: application/json, {"erreur":"Commande introuvable"}
+
+curl -i http://127.0.0.1:8004/api/v1/inconnu
+  → 404, Content-Type: application/json, {"erreur":"Route introuvable"}
+
+curl -i -X POST -H "Authorization: Bearer test-token" http://127.0.0.1:8004/api/v1/commandes
+  → 405, Allow: GET, HEAD, OPTIONS, {"erreur":"Méthode non autorisée"}
+
+composer check → OK (286 tests, 3444 assertions, PHPStan sans erreur)
 ```
 
 ### Partie 4 — POST / PUT / DELETE
@@ -158,7 +168,7 @@ Les mêmes commandes actives, le même ordre et les mêmes noms de client/auteur
 | 1 | Le nouveau test `OrderStatusHistoryTest.php` était ignoré par `.gitignore` (`tests/Unit/*`). | Ajout d'une exception `!tests/Unit/OrderStatusHistoryTest.php`, puis vérification avec `git status --short --untracked-files=all`. |
 | 2 | Un middleware qui renvoie `false` déclenche ensuite le `halt(403, 'Forbidden')` de Flight, ce qui écraserait le corps JSON d'erreur. | `ApiAuthMiddleware` appelle directement `jsonHalt()` avec le statut voulu, puis retourne `false` pour arrêter la chaîne. |
 | 2 | Les variables d'environnement réelles ne sont pas copiées dans `$_ENV` quand aucun `.env` n'existe (selon `variables_order`). | Test curl lancé avec `php -d variables_order=EGPCS` ; en usage normal, renseigner `API_TOKEN` dans `.env`. |
-| | | |
+| 3 | Le sujet propose `str_starts_with()` et une classe `Reponse` statique avec `Flight::json()`. | Préférence pour `strpos(...) === 0` (portable) et `ApiResponder` injecté ; les maps `notFound`/`methodNotFound` restent dans `services.php` avec `$app->map()`. |
 | | | |
 
 ---
@@ -172,6 +182,7 @@ L'IA est autorisée. Notez chaque usage significatif.
 | 0 | OpenCode (IA) | Lire les deux fiches TP, cartographier le projet et préparer un plan compatible avec les conventions du dépôt. | Adaptée : structure `app/api/` du sujet remplacée par `App\Controller\Api\...`, `Flight::` remplacé par injection de `Engine`. | Lecture des fichiers, exploration de `app/`, `composer check`, curl. |
 | 1 | OpenCode (IA) | Extraire la requête SQL de l'historique des statuts vers `OrderStatusHistory` avec ActiveRecord et ajouter un test SQLite. | Adaptée : utilisation de `select()`, `join()`, `eq()`, `order()` et `findAll()` au lieu d'un `CommandeModel` statique générique. | `vendor/bin/phpunit tests/Unit/OrderStatusHistoryTest.php`, `composer check`, relecture de `app/views/orders/show.twig`. |
 | 2 | OpenCode (IA) | Ajouter les routes `/api/v1/commandes`, le middleware Bearer, le presenter v1 et les tests. | Adaptée : `Flight::group()/Flight::json()` remplacés par `$router->group()` et `$app->json()` ; `show(string $id)` pour respecter le passage des paramètres par Flight. | `composer check` (281 tests), curl 401/200 sur un serveur local. |
+| 3 | OpenCode (IA) | Centraliser les erreurs JSON et traiter 404/405/500 sous `/api`. | Adaptée : `api/Reponse.php` devenu `ApiResponder` injecté ; `ApiErrorHandler` testable séparément au lieu de fermetures `Flight::map()` dans les contrôleurs. | `composer check` (286 tests), curl 404/405 sur un serveur local. |
 | | | | | |
 | | | | | |
 
