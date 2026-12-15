@@ -15,7 +15,7 @@
 | Partie | Intitulé | Statut | Temps passé (min) | Commit (hash court) |
 |--------|----------|--------|-------------------|---------------------|
 | 0 | Préparation | Fait | 25 | aa01b2a, 2fad04b |
-| 1 | Isoler le modèle | À faire | | |
+| 1 | Isoler le modèle | Fait | 20 | e0384bb |
 | 2 | Première route API v1 | À faire | | |
 | 3 | Codes HTTP et erreurs JSON | À faire | | |
 | 4 | POST, PUT, DELETE | À faire | | |
@@ -40,6 +40,14 @@ git switch -c etape-1-webservice
 curl -i http://127.0.0.1:8000/            → 200, page d'accueil HTML
 curl -i http://127.0.0.1:8000/commandes   → 303 (redirection vers /connexion, route protégée)
 composer check                            → OK (269 tests, PHPStan sans erreur)
+```
+
+### Partie 1 — Isoler le modèle
+
+```
+vendor/bin/phpunit tests/Unit/OrderStatusHistoryTest.php → OK (2 tests, 9 assertions)
+composer check                                           → OK (271 tests, 3374 assertions, PHPStan sans erreur)
+grep -E "runQuery|SELECT |INSERT |UPDATE |DELETE FROM" app/Controller → aucun résultat
 ```
 
 ### Partie 2 — `GET /api/v1/commandes`
@@ -131,6 +139,8 @@ composer check                            → OK (269 tests, PHPStan sans erreur
 | Partie | Difficulté | Solution trouvée (ou question restée ouverte) |
 |--------|------------|-----------------------------------------------|
 | 0 | `composer check` échouait avant toute modification : 38 tests Twig sans fonction `t()`, plus une erreur PHPStan dans `PreferencesController`. | Alignement des tests sur `Tests\Support\TwigTestEnvironment` et suppression d'une clé `notifications` (entier) passée dans un tableau d'erreurs `string`. Commit `2fad04b`. |
+| 1 | `eq('order_status_history.order_id', ...)` renvoyait 0 ligne : ActiveRecord échappe le point comme un identifiant unique. | Utilisation de `eq('order_id', ...)` ; le nom de colonne reste non ambigu avec la jointure sur `users`. |
+| 1 | Le nouveau test `OrderStatusHistoryTest.php` était ignoré par `.gitignore` (`tests/Unit/*`). | Ajout d'une exception `!tests/Unit/OrderStatusHistoryTest.php`, puis vérification avec `git status --short --untracked-files=all`. |
 | | | |
 | | | |
 
@@ -143,6 +153,7 @@ L'IA est autorisée. Notez chaque usage significatif.
 | Partie | Outil utilisé | Demande formulée (résumé) | Réponse utilisée telle quelle, adaptée ou rejetée ? | Vérification faite (test, lecture, curl) |
 |--------|---------------|---------------------------|------------------------------------------------------|-------------------------------------------|
 | 0 | OpenCode (IA) | Lire les deux fiches TP, cartographier le projet et préparer un plan compatible avec les conventions du dépôt. | Adaptée : structure `app/api/` du sujet remplacée par `App\Controller\Api\...`, `Flight::` remplacé par injection de `Engine`. | Lecture des fichiers, exploration de `app/`, `composer check`, curl. |
+| 1 | OpenCode (IA) | Extraire la requête SQL de l'historique des statuts vers `OrderStatusHistory` avec ActiveRecord et ajouter un test SQLite. | Adaptée : utilisation de `select()`, `join()`, `eq()`, `order()` et `findAll()` au lieu d'un `CommandeModel` statique générique. | `vendor/bin/phpunit tests/Unit/OrderStatusHistoryTest.php`, `composer check`, relecture de `app/views/orders/show.twig`. |
 | | | | | |
 | | | | | |
 

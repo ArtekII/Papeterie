@@ -115,60 +115,53 @@ Les lignes sont dans `order_lines` (`product_id`, `quantity`, `unit_price`, `lin
 
 ---
 
-## Partie 1 — Isoler le modèle 
+## Partie 1 — Isoler le modèle
 
-Si du SQL est écrit directement dans vos routes, il faut l'extraire. Sinon, passez à la partie 2.
+Dans ce dépôt, les routes et les vues ne contiennent pas de SQL. La seule requête SQL restante était dans `app/Controller/OrderController.php` : l'historique des statuts d'une commande.
 
 ### Travail à faire
 
-Créez `models/CommandeModel.php` avec des méthodes statiques (ou une classe instanciée, au choix) :
+1. Ajoutez `forOrder(int $orderId): array` dans `app/Model/OrderStatusHistory.php`. La classe étend déjà `flight\ActiveRecord` et reçoit `SimplePdo` par injection.
 
 ```php
 <?php
-class CommandeModel
+public function forOrder(int $orderId): array
 {
-    public static function lister(): array
-    {
-        $pdo = Flight::db();
-        return $pdo->query('SELECT * FROM commandes ORDER BY id')
-                   ->fetchAll(PDO::FETCH_ASSOC);
-    }
+    $this->select('order_status_history.*, users.name AS user_name');
+    $this->join('users', 'users.id = order_status_history.user_id');
+    $this->eq('order_id', $orderId);
+    $this->order('order_status_history.created_at ASC, order_status_history.id ASC');
+    /** @var list<self> $rows */
+    $rows = $this->findAll();
 
-    public static function trouver(int $id): ?array
-    {
-        // TODO : requête préparée, retourne null si absent
-    }
-
-    public static function creer(array $data): int
-    {
-        // TODO : INSERT, retourne l'id créé
-    }
-
-    public static function modifier(int $id, array $data): bool
-    {
-        // TODO : UPDATE, retourne false si aucune ligne modifiée
-    }
-
-    public static function supprimer(int $id): bool
-    {
-        // TODO : DELETE
-    }
+    // Retourne une liste de tableaux avec id, order_id, old_status,
+    // new_status, user_id, created_at et user_name.
 }
 ```
 
-Modifiez ensuite vos routes web pour qu'elles appellent ce modèle.
+2. Appelez cette méthode depuis `renderOrder()` :
+
+```php
+'status_history' => (new OrderStatusHistory($this->db))->forOrder($id),
+```
+
+3. Ajoutez `tests/Unit/OrderStatusHistoryTest.php` avec une base SQLite en mémoire : la méthode ne retourne que les lignes de la commande demandée, dans l'ordre chronologique, avec le nom de l'utilisateur.
+
+4. Autorisez le nouveau fichier de test dans `.gitignore` (`!tests/Unit/OrderStatusHistoryTest.php`), car les tests unitaires du dépôt sont suivis explicitement.
 
 ### Vérification
 
-- Les pages web s'affichent comme avant.
-- Aucune requête SQL ne reste dans les fichiers de routes ou de vues.
+- `vendor/bin/phpunit tests/Unit/OrderStatusHistoryTest.php` → `OK (2 tests)`.
+- `composer check` → `OK (271 tests, 3374 assertions)`, PHPStan sans erreur.
+- La page de détail d'une commande affiche toujours l'historique des statuts et les noms d'utilisateurs.
+- Aucune requête SQL ne reste dans `app/Controller/*.php` ni dans `app/views/*.twig`.
 
 ### Pièges
 
-- Concaténer des variables dans le SQL au lieu d'utiliser des requêtes préparées.
-- Laisser du HTML dans le modèle.
+- Avec ActiveRecord, `eq('order_status_history.order_id', ...)` échappe le point comme un identifiant unique : utiliser `eq('order_id', ...)`.
+- La jointure `LEFT` sur `users` conserve les historiques dont l'utilisateur a été supprimé (`user_name` vaut alors `null`).
 
-**Commit** : `refactor: extraction du modèle Commande`
+**Commit** : `e0384bb` — `refactor: isoler l'historique des statuts`
 
 ---
 
