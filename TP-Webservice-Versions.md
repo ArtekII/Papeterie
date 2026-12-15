@@ -9,7 +9,7 @@
 
 ## 1. Contexte et objectif
 
-Votre application (version 0) affiche des pages HTML générées par FlightPHP à partir d'une base SQLite. Les données ne sont accessibles que par ces pages.
+L'application Papeterie (version 0) affiche des pages HTML générées par FlightPHP et Twig à partir d'une base SQLite. Les données ne sont accessibles que par ces pages.
 
 Dans ce TP, vous allez :
 
@@ -19,12 +19,22 @@ Dans ce TP, vous allez :
 Règle d'or du TP : **le modèle n'est écrit qu'une seule fois**. Les pages web et l'API appellent les mêmes classes de modèle. Seule la couche de sortie change (HTML ou JSON).
 
 ```
-GET /commandes          → ContrôleurWeb      → Modèle → SQLite → HTML
-GET /api/v1/commandes   → ContrôleurApi V1   → Modèle → SQLite → JSON (format v1)
-GET /api/v2/commandes   → ContrôleurApi V2   → Modèle → SQLite → JSON (format v2)
+GET /commandes          → App\Controller\OrderController          → App\Model\Order + OrderCreator → SQLite → HTML (Twig)
+GET /api/v1/commandes   → App\Controller\Api\V1\OrderControllerV1 → App\Model\Order + OrderCreator → SQLite → JSON (format v1)
+GET /api/v2/commandes   → App\Controller\Api\V2\OrderControllerV2 → App\Model\Order + OrderCreator → SQLite → JSON (format v2)
 ```
 
-> Les exemples utilisent la ressource **commandes**. Remplacez-la par la ressource principale de votre application (tout le raisonnement reste valable).
+> Ressource retenue : **les commandes** (table `orders`), qui est la ressource principale de l'application. Le modèle partagé est `App\Model\Order` ; les règles métier déjà partagées avec le formulaire web sont `App\Utils\OrderCreator`, `OrderWorkflow` et `ArchiveManager`.
+
+### Correspondance des champs
+
+| Champ brut (`orders`) | Champ API | Remarque |
+|-----------------------|-----------|----------|
+| `id` | `id` | entier |
+| `clients.name` (jointure) | `client` | nom du client, pas `client_id` |
+| `total` (`NUMERIC`) | `montant` | montant entier en Ariary dans la v1, objet `{valeur, devise}` dans la v2 |
+| `status` | `statut` | `draft`, `validated`, `delivered`, `cancelled` |
+| `ordered_at` (`AAAA-MM-JJ HH:MM:SS`) | `date_cmd` | date seule `AAAA-MM-JJ` ; renommée `date_commande` en v2 |
 
 ### Compétences visées
 
@@ -37,57 +47,71 @@ GET /api/v2/commandes   → ContrôleurApi V2   → Modèle → SQLite → JSON 
 
 ## 2. Organisation du code
 
-Structure cible à la fin du TP :
+Structure retenue (adaptée aux conventions du dépôt — voir `AGENTS.md`) :
 
 ```
 app/
-├── index.php                  ← point d'entrée, chargement des routes
-├── models/
-│   └── CommandeModel.php      ← accès base + validation (partagé)
-├── controllers/
-│   └── web/                   ← pages HTML existantes
-├── api/
-│   ├── routes.php             ← groupes /api/v1 et /api/v2
-│   ├── Reponse.php            ← aides pour les réponses JSON
-│   ├── DeprecationMiddleware.php
-│   ├── v1/
-│   │   ├── CommandeControllerV1.php
-│   │   └── CommandePresenterV1.php
-│   └── v2/
-│       ├── CommandeControllerV2.php
-│       └── CommandePresenterV2.php
-├── docs/
-│   └── API.md
-└── tests/
-    ├── v1.sh
-    └── v2.sh
+├── config/
+│   ├── routes.php                 ← groupes /api/v1 et /api/v2 et leurs middleware
+│   └── services.php               ← ApiResponder partagé, erreurs/notFound JSON
+├── Controller/
+│   ├── OrderController.php        ← pages HTML existantes
+│   └── Api/
+│       ├── ApiResponder.php       ← réponses JSON (Engine injecté, pas de Flight::)
+│       ├── V1/OrderControllerV1.php
+│       ├── V1/OrderPresenterV1.php
+│       ├── V2/OrderControllerV2.php
+│       └── V2/OrderPresenterV2.php
+├── Middleware/
+│   ├── ApiAuthMiddleware.php      ← Bearer token
+│   └── DeprecationMiddleware.php  ← en-têtes de retrait de la v1
+├── Model/
+│   └── Order.php                  ← accès base partagé (ActiveRecord)
+└── Utils/
+    ├── OrderCreator.php           ← création/modification + validation partagée
+    ├── OrderWorkflow.php          ← statuts
+    └── ArchiveManager.php         ← suppression douce + audit
+docs/API.md
+tests/v1.sh, tests/v2.sh, tests/Unit/Api*Test.php
 ```
 
-Table de départ (adaptez-la à votre schéma) :
+> Le sujet propose `Flight::json()` et `app/api/`. Ici la façade `Flight::` est interdite dans la couche applicative : les contrôleurs reçoivent `flight\Engine` par injection et appellent `$this->app->json()`. Les routes restent dans `app/config/routes.php`.
+
+Table de départ (extrait de `migrations/20261208092844_create_papeterie_schema.sql`) :
 
 ```sql
-CREATE TABLE commandes (
-    id       INTEGER PRIMARY KEY AUTOINCREMENT,
-    client   TEXT NOT NULL,
-    montant  INTEGER NOT NULL,       -- en Ariary
-    statut   TEXT NOT NULL DEFAULT 'en_attente',
-    date_cmd TEXT NOT NULL           -- 'AAAA-MM-JJ'
+CREATE TABLE IF NOT EXISTS orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id INTEGER NOT NULL REFERENCES clients(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL DEFAULT 'draft',
+    total NUMERIC NOT NULL DEFAULT 0,
+    ordered_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT,
+    updated_at TEXT,
+    deleted_at TEXT
 );
 ```
+
+Les lignes sont dans `order_lines` (`product_id`, `quantity`, `unit_price`, `line_total`). Le prix unitaire et le total sont calculés côté serveur par `OrderCreator` : le client n'envoie que `client_id` et `lines[]`.
 
 ---
 
 ## Partie 0 — Préparation 
 
-1. Créez une branche : `git checkout -b etape-1-webservice`.
-2. Posez un tag sur l'état actuel : `git tag v0`.
-3. Vérifiez que l'application démarre et que les pages s'affichent.
-4. Vérifiez que `curl` ou Postman fonctionne :
+1. Posez le tag sur l'état initial : `git tag v0`.
+2. Créez la branche : `git switch -c etape-1-webservice`.
+3. Vérifiez que l'application démarre : `composer start`.
+4. Vérifiez que `curl` fonctionne :
    ```bash
-   curl -i http://localhost:8000/commandes
+   curl -i http://127.0.0.1:8000/                  # 200, page d'accueil HTML
+   curl -i http://127.0.0.1:8000/commandes         # 303 vers /connexion (route protégée)
    ```
+5. Vérifiez le socle avant toute évolution : `composer check` doit être vert.
 
-**Vérification** : la page HTML s'affiche, le tag `v0` existe.
+> Dans ce dépôt, `composer check` échouait au départ : les tests Twig construisaient un `Environment` sans la fonction `t()` utilisée par `layout.twig`, et PHPStan signalait une clé `notifications` de type `int` dans un tableau d'erreurs `string`. Corrigé dans le commit `2fad04b`.
+
+**Vérification** : page HTML présente (ou redirection vers la connexion pour une route protégée), tag `v0` existe, `composer check` vert.
 
 ---
 

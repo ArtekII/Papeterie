@@ -3,6 +3,7 @@
 **Binôme** : ………………………………………………
 **Classe / promotion** : ………………………………………………
 **Dépôt Git** : https://github.com/ArtekII/Papeterie.git
+**Branche** : `etape-1-webservice` · **Tag initial** : `v0`
 
 > Remplissez ce fichier au fil du TP, après chaque partie. Il sera récupéré en fin de séance.
 > Statuts possibles : `À faire` · `En cours` · `Fait` · `Bloqué`
@@ -13,7 +14,7 @@
 
 | Partie | Intitulé | Statut | Temps passé (min) | Commit (hash court) |
 |--------|----------|--------|-------------------|---------------------|
-| 0 | Préparation | À faire | | |
+| 0 | Préparation | Fait | 25 | aa01b2a, 2fad04b |
 | 1 | Isoler le modèle | À faire | | |
 | 2 | Première route API v1 | À faire | | |
 | 3 | Codes HTTP et erreurs JSON | À faire | | |
@@ -30,6 +31,16 @@
 ## 2. Preuves de fonctionnement
 
 Collez, pour chaque partie terminée, la commande `curl` utilisée et les premières lignes de la réponse (code de statut compris).
+
+### Partie 0 — Préparation
+
+```
+git tag v0
+git switch -c etape-1-webservice
+curl -i http://127.0.0.1:8000/            → 200, page d'accueil HTML
+curl -i http://127.0.0.1:8000/commandes   → 303 (redirection vers /connexion, route protégée)
+composer check                            → OK (269 tests, PHPStan sans erreur)
+```
 
 ### Partie 2 — `GET /api/v1/commandes`
 
@@ -119,7 +130,7 @@ Collez, pour chaque partie terminée, la commande `curl` utilisée et les premi�
 
 | Partie | Difficulté | Solution trouvée (ou question restée ouverte) |
 |--------|------------|-----------------------------------------------|
-| | | |
+| 0 | `composer check` échouait avant toute modification : 38 tests Twig sans fonction `t()`, plus une erreur PHPStan dans `PreferencesController`. | Alignement des tests sur `Tests\Support\TwigTestEnvironment` et suppression d'une clé `notifications` (entier) passée dans un tableau d'erreurs `string`. Commit `2fad04b`. |
 | | | |
 | | | |
 
@@ -131,13 +142,13 @@ L'IA est autorisée. Notez chaque usage significatif.
 
 | Partie | Outil utilisé | Demande formulée (résumé) | Réponse utilisée telle quelle, adaptée ou rejetée ? | Vérification faite (test, lecture, curl) |
 |--------|---------------|---------------------------|------------------------------------------------------|-------------------------------------------|
-| | | | | |
+| 0 | OpenCode (IA) | Lire les deux fiches TP, cartographier le projet et préparer un plan compatible avec les conventions du dépôt. | Adaptée : structure `app/api/` du sujet remplacée par `App\Controller\Api\...`, `Flight::` remplacé par injection de `Engine`. | Lecture des fichiers, exploration de `app/`, `composer check`, curl. |
 | | | | | |
 | | | | | |
 
 Question : citez une proposition de l'IA que vous avez dû corriger, et expliquez l'erreur.
 
-…
+Le sujet propose `Flight::json()` et une arborescence `app/api/`, `app/models/`. C'est conforme à la documentation Flight mais pas aux conventions du dépôt : l'AGENTS.md interdit la façade `Flight::` dans la couche applicative et impose `App\Controller`, `App\Model` et les routes dans `app/config/routes.php`. Le plan a donc été corrigé pour injecter `flight\Engine` et placer les contrôleurs API sous `app/Controller/Api/`.
 
 ---
 
