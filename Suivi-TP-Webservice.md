@@ -16,7 +16,7 @@
 |--------|----------|--------|-------------------|---------------------|
 | 0 | Préparation | Fait | 25 | aa01b2a, 2fad04b |
 | 1 | Isoler le modèle | Fait | 20 | e0384bb |
-| 2 | Première route API v1 | À faire | | |
+| 2 | Première route API v1 | Fait | 35 | fe2dff0 |
 | 3 | Codes HTTP et erreurs JSON | À faire | | |
 | 4 | POST, PUT, DELETE | À faire | | |
 | 5 | Validation et format d'erreur v1 | À faire | | |
@@ -53,7 +53,18 @@ grep -E "runQuery|SELECT |INSERT |UPDATE |DELETE FROM" app/Controller → aucun 
 ### Partie 2 — `GET /api/v1/commandes`
 
 ```
-(commande + réponse)
+API_TOKEN=test-token php -d variables_order=EGPCS -S 127.0.0.1:8002 -t public
+curl -i -H "Authorization: Bearer wrong" http://127.0.0.1:8002/api/v1/commandes
+  → 401, Content-Type: application/json, {"erreur":"Jeton Bearer invalide"}
+
+curl -i -H "Authorization: Bearer test-token" http://127.0.0.1:8002/api/v1/commandes
+  → 200, Content-Type: application/json
+  → [{"id":3,"client":"Miora Tiana","auteur":"Admin","date_cmd":"2026-12-11 11:24:07","statut":"delivered","lignes":1,"montant":600}, ...]
+
+curl -i -H "Authorization: Bearer test-token" http://127.0.0.1:8002/api/v1/commandes/1
+  → 200, {"id":1,"client":"Rakoto Andry","auteur":"Vendeur","date_cmd":"2026-12-01 10:00:00","statut":"validated","lignes":[...],"montant":800}
+
+composer check → OK (281 tests, 3431 assertions, PHPStan sans erreur)
 ```
 
 ### Partie 3 — 404 JSON
@@ -105,7 +116,11 @@ grep -E "runQuery|SELECT |INSERT |UPDATE |DELETE FROM" app/Controller → aucun 
 
 **Partie 2 — Que renvoie l'API quand la table est vide ? Est-ce du JSON valide ?**
 
-…
+Un tableau vide `[]` avec le statut `200` : oui, c'est un JSON valide. Le test `testIndexReturnsEmptyJsonArrayWhenNoActiveOrder()` le vérifie.
+
+**Partie 2 — Comparez la page `/commandes` et la réponse JSON : quelles données sont identiques, lesquelles diffèrent ?**
+
+Les mêmes commandes actives, le même ordre et les mêmes noms de client/auteur. La page formate les dates, les montants en `Ar`, les libellés de statut et ajoute des liens d'action ; le JSON conserve `date_cmd` brute, `montant` numérique et ne contient aucun lien HTML.
 
 **Partie 7 — Pourquoi n'est-il pas nécessaire de dupliquer le SQL entre la v1 et la v2 ?**
 
@@ -141,6 +156,8 @@ grep -E "runQuery|SELECT |INSERT |UPDATE |DELETE FROM" app/Controller → aucun 
 | 0 | `composer check` échouait avant toute modification : 38 tests Twig sans fonction `t()`, plus une erreur PHPStan dans `PreferencesController`. | Alignement des tests sur `Tests\Support\TwigTestEnvironment` et suppression d'une clé `notifications` (entier) passée dans un tableau d'erreurs `string`. Commit `2fad04b`. |
 | 1 | `eq('order_status_history.order_id', ...)` renvoyait 0 ligne : ActiveRecord échappe le point comme un identifiant unique. | Utilisation de `eq('order_id', ...)` ; le nom de colonne reste non ambigu avec la jointure sur `users`. |
 | 1 | Le nouveau test `OrderStatusHistoryTest.php` était ignoré par `.gitignore` (`tests/Unit/*`). | Ajout d'une exception `!tests/Unit/OrderStatusHistoryTest.php`, puis vérification avec `git status --short --untracked-files=all`. |
+| 2 | Un middleware qui renvoie `false` déclenche ensuite le `halt(403, 'Forbidden')` de Flight, ce qui écraserait le corps JSON d'erreur. | `ApiAuthMiddleware` appelle directement `jsonHalt()` avec le statut voulu, puis retourne `false` pour arrêter la chaîne. |
+| 2 | Les variables d'environnement réelles ne sont pas copiées dans `$_ENV` quand aucun `.env` n'existe (selon `variables_order`). | Test curl lancé avec `php -d variables_order=EGPCS` ; en usage normal, renseigner `API_TOKEN` dans `.env`. |
 | | | |
 | | | |
 
@@ -154,6 +171,7 @@ L'IA est autorisée. Notez chaque usage significatif.
 |--------|---------------|---------------------------|------------------------------------------------------|-------------------------------------------|
 | 0 | OpenCode (IA) | Lire les deux fiches TP, cartographier le projet et préparer un plan compatible avec les conventions du dépôt. | Adaptée : structure `app/api/` du sujet remplacée par `App\Controller\Api\...`, `Flight::` remplacé par injection de `Engine`. | Lecture des fichiers, exploration de `app/`, `composer check`, curl. |
 | 1 | OpenCode (IA) | Extraire la requête SQL de l'historique des statuts vers `OrderStatusHistory` avec ActiveRecord et ajouter un test SQLite. | Adaptée : utilisation de `select()`, `join()`, `eq()`, `order()` et `findAll()` au lieu d'un `CommandeModel` statique générique. | `vendor/bin/phpunit tests/Unit/OrderStatusHistoryTest.php`, `composer check`, relecture de `app/views/orders/show.twig`. |
+| 2 | OpenCode (IA) | Ajouter les routes `/api/v1/commandes`, le middleware Bearer, le presenter v1 et les tests. | Adaptée : `Flight::group()/Flight::json()` remplacés par `$router->group()` et `$app->json()` ; `show(string $id)` pour respecter le passage des paramètres par Flight. | `composer check` (281 tests), curl 401/200 sur un serveur local. |
 | | | | | |
 | | | | | |
 

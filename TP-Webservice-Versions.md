@@ -165,55 +165,61 @@ public function forOrder(int $orderId): array
 
 ---
 
-## Partie 2 — Première route API v1 : lecture 
+## Partie 2 — Première route API v1 : lecture
 
 ### Travail à faire
 
-1. Créez `api/routes.php` et chargez-le depuis `index.php`.
-2. Ajoutez un groupe de routes préfixé par `/api/v1` :
+1. Ajoutez `api.token` et `api.user_id` dans `config_sample.php`, `.env.example` et `Config::ENV_MAP` (`API_TOKEN`, `API_USER_ID`). Le token réel reste dans `.env`, jamais dans le dépôt.
+2. Créez `app/Middleware/ApiAuthMiddleware.php` : lecture de l'en-tête `Authorization` via `$app->request()`, comparaison avec `hash_equals()`, réponse JSON `401` si le jeton est absent ou invalide, `503` si l'API n'est pas configurée.
+3. Ajoutez le groupe dans `app/config/routes.php`, à l'intérieur du groupe `SecurityHeadersMiddleware` :
 
 ```php
-<?php
-Flight::group('/api/v1', function () {
-    Flight::route('GET /commandes',      [CommandeControllerV1::class, 'lister']);
-    Flight::route('GET /commandes/@id',  [CommandeControllerV1::class, 'lire']);
-});
+$router->group('/api/v1', function (Router $router) {
+    $router->get('/commandes', [OrderControllerV1::class, 'index']);
+    $router->get('/commandes/@id:[0-9]+', [OrderControllerV1::class, 'show']);
+}, [ApiAuthMiddleware::class]);
 ```
 
-3. Créez `api/v1/CommandeControllerV1.php` :
+Pas de `AuthMiddleware` ni de `CsrfMiddleware` : l'API est stateless et authentifiée par Bearer.
+
+4. Créez `app/Controller/Api/V1/OrderControllerV1.php` avec `Engine` et `SimplePdo` injectés :
 
 ```php
-<?php
-class CommandeControllerV1
+public function index(): void
 {
-    public static function lister(): void
-    {
-        $liste = CommandeModel::lister();
-        Flight::json($liste);
-    }
+    $orders = (new Order($this->db))->activePage(20, 0);
+    $this->app->json(OrderPresenterV1::many($orders), 200);
+}
 
-    public static function lire(int $id): void
-    {
-        // TODO : trouver la commande, répondre 200 avec l'objet
-        //        ou 404 si elle n'existe pas (voir partie 3)
-    }
+public function show(string $id): void
+{
+    // activeById(), puis json(..., 200) ou json(['erreur' => ...], 404)
 }
 ```
+
+Le paramètre reste `string` car Flight transmet les paramètres d'URL sous forme de chaînes.
+
+5. Créez `app/Controller/Api/V1/OrderPresenterV1.php`. La v1 renvoie une liste JSON nue, sans enveloppe ni pagination : `id`, `client`, `auteur`, `date_cmd`, `statut`, `lignes` (nombre) et `montant` (entier en ariary). Pour un élément, `lignes` devient la liste détaillée des produits via `OrderLine::forOrder()`.
+6. Ajoutez les tests `ApiAuthMiddlewareTest.php` et `OrderControllerV1Test.php`, plus les exceptions `.gitignore`, et vérifiez le câblage dans `RoutesTest.php`.
 
 ### Vérification
 
 ```bash
-curl -i http://localhost:8000/api/v1/commandes
+API_TOKEN=test-token php -d variables_order=EGPCS -S 127.0.0.1:8002 -t public
+curl -i -H "Authorization: Bearer wrong" http://127.0.0.1:8002/api/v1/commandes
+# 401, Content-Type: application/json, {"erreur":"Jeton Bearer invalide"}
+curl -i -H "Authorization: Bearer test-token" http://127.0.0.1:8002/api/v1/commandes
+# 200, Content-Type: application/json, liste des commandes actives
+curl -i -H "Authorization: Bearer test-token" http://127.0.0.1:8002/api/v1/commandes/1
+# 200, une commande avec ses lignes
 ```
-
-Contrôlez : statut `200`, en-tête `Content-Type: application/json`, corps JSON valide.
 
 ### Questions
 
-1. Que renvoie l'API quand la table est vide ? Est-ce du JSON valide ?
-2. Comparez la page `/commandes` et la réponse JSON : quelles données sont identiques, lesquelles diffèrent ?
+1. Quand la table est vide, l'API renvoie `[]` avec le statut `200` : c'est un JSON valide.
+2. Les deux vues montrent les mêmes commandes actives, dans le même ordre, avec le même client et le même auteur. La page HTML formate les dates et les montants en `Ar`, affiche les libellés de statut et propose des actions ; le JSON garde la date brute `ordered_at`, un `montant` numérique et aucun lien d'interface.
 
-**Commit** : `feat(api): GET /api/v1/commandes`
+**Commit** : `fe2dff0` — `feat: ajouter la lecture API v1`
 
 ---
 
