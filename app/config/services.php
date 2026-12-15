@@ -16,6 +16,8 @@
 
 use App\Utils\Config;
 use App\Utils\Navigation;
+use App\Controller\Api\ApiErrorHandler;
+use App\Controller\Api\ApiResponder;
 use App\Controller\ErrorController;
 use App\Utils\DatabaseFactory;
 use App\Utils\Permissions;
@@ -178,8 +180,16 @@ $app->map('render', function (string $template, array $data = []) use ($app, $tw
     $app->response()->write($twig->render($template, $data));
 });
 
-$app->map('error', function (\Throwable $exception) use ($app) {
+$apiResponder = new ApiResponder($app);
+$apiErrors = new ApiErrorHandler($app, $apiResponder);
+
+$app->map('error', function (\Throwable $exception) use ($app, $apiErrors) {
     Debugger::log($exception);
+    if (strpos((string) $app->request()->url, '/api') === 0) {
+        $apiErrors->serverError();
+        $app->response()->send();
+        return;
+    }
     try {
         (new ErrorController($app))->serverError();
     } catch (\Throwable $renderFailure) {
@@ -191,10 +201,22 @@ $app->map('error', function (\Throwable $exception) use ($app) {
 });
 
 // Unknown URLs get the same "Page introuvable" page as missing records.
-$app->map('notFound', function () use ($app) {
+$app->map('notFound', function () use ($app, $apiErrors) {
+    if ($apiErrors->notFound()) {
+        $app->response()->send();
+        return;
+    }
     $app->response()->clearBody()->status(404);
     $app->render('errors/not_found');
     $app->response()->send();
+});
+
+$app->map('methodNotFound', function (\flight\net\Route $route) use ($app, $apiErrors) {
+    if ($apiErrors->methodNotFound($route)) {
+        $app->response()->send();
+        return;
+    }
+    $app->_methodNotFound($route);
 });
 
 // ---------------------------------------------------------------------------
@@ -205,6 +227,8 @@ $container = new Dice();
 // Critical: reuse the same Engine instance; do not construct a new one
 $substitutions = [
     Engine::class => $app,
+    ApiResponder::class => $apiResponder,
+    ApiErrorHandler::class => $apiErrors,
     Config::class => $config,
     Environment::class => $twig,
     Session::class => $session,

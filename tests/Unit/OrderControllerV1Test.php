@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Controller\Api\ApiResponder;
 use App\Controller\Api\V1\OrderControllerV1;
 use flight\database\SimplePdo;
 use flight\Engine;
@@ -53,7 +54,7 @@ class OrderControllerV1Test extends TestCase
 
     private function controller(): OrderControllerV1
     {
-        return new OrderControllerV1($this->app, $this->db);
+        return new OrderControllerV1($this->db, new ApiResponder($this->app));
     }
 
     public function testIndexReturnsActiveOrdersWithV1Fields(): void

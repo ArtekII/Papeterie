@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Controller\Api\ApiResponder;
 use App\Middleware\ApiAuthMiddleware;
 use App\Utils\Config;
 use flight\Engine;
@@ -35,7 +36,11 @@ class ApiAuthMiddlewareTest extends TestCase
 
     private function middleware(string $token): ApiAuthMiddleware
     {
-        return new ApiAuthMiddleware($this->app, new Config(['api' => ['token' => $token]]));
+        return new ApiAuthMiddleware(
+            $this->app,
+            new Config(['api' => ['token' => $token]]),
+            new ApiResponder($this->app)
+        );
     }
 
     private function requestWithHeader(string $header): void
@@ -86,7 +91,7 @@ class ApiAuthMiddlewareTest extends TestCase
 
     public function testUnconfiguredApiTokenReturnsJson503(): void
     {
-        $middleware = new ApiAuthMiddleware($this->app, new Config([]));
+        $middleware = new ApiAuthMiddleware($this->app, new Config([]), new ApiResponder($this->app));
 
         self::assertFalse($middleware->before([]));
         self::assertSame(503, $this->status);
