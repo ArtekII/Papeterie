@@ -76,7 +76,7 @@ class ArchiveControllerTest extends TestCase
 
     private function html(string $role = 'admin'): string
     {
-        $twig = new Environment(new FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         return $twig->render($this->template . '.twig', [
             'base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => true, 'current_user' => null,
             'logout_csrf' => 'csrf', 'form_csrf' => 'csrf', 'permissions' => (new Permissions())->forRole($role),

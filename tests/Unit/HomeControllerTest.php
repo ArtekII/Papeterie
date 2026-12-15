@@ -93,7 +93,7 @@ class HomeControllerTest extends TestCase
         self::assertSame(2, $this->data['low_stock_count'], 'the configured threshold is applied');
         self::assertSame(5, $this->data['low_stock_threshold']);
 
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $context = ['base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => true,
             'current_user' => ['name' => 'Admin', 'role' => 'admin'], 'permissions' => (new Permissions())->forRole('admin')];
         $html = $twig->render('welcome.twig', $this->data + $context);
@@ -136,7 +136,7 @@ class HomeControllerTest extends TestCase
         $cutoff14 = date('Y-m-d', $cutoffTs14 === false ? time() : $cutoffTs14);
         self::assertSame('commandes?status=validated&date_to=' . $cutoff14, $this->data['late_orders_path']);
 
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $context = ['base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => true,
             'current_user' => ['name' => 'Admin', 'role' => 'admin'], 'permissions' => (new Permissions())->forRole('admin')];
         $html = $twig->render('welcome.twig', $this->data + $context);
@@ -232,7 +232,7 @@ class HomeControllerTest extends TestCase
     public function testDashboardRendersChartsWithoutInlineStylesAndKeepsReturnFilters(): void
     {
         $this->show();
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         $context = ['base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => true, 'current_user' => ['name' => '<Admin>', 'role' => 'admin'], 'permissions' => (new Permissions())->forRole('admin')];
         $html = $twig->render('welcome.twig', $this->data + $context);
         self::assertStringContainsString('&lt;Admin&gt;', $html);

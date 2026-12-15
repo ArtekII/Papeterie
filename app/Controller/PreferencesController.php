@@ -62,7 +62,7 @@ class PreferencesController
             $this->form(
                 $current !== null ? $current->language() : UserPreference::DEFAULT_LANGUAGE,
                 '',
-                ['language' => 'preferences.error.language', 'notifications' => $notifications],
+                ['language' => 'preferences.error.language'],
                 null
             );
             return;

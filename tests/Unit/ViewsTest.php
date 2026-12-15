@@ -21,7 +21,7 @@ class ViewsTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->twig = new Environment(new FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $this->twig = \Tests\Support\TwigTestEnvironment::create();
     }
 
     /** @return array<string, mixed> */

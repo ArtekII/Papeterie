@@ -43,7 +43,7 @@ class PermissionsTest extends TestCase
 
     public function testClientActionsMatchRoleInTemplates(): void
     {
-        $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader(__DIR__ . '/../../app/views'), ['strict_variables' => true]);
+        $twig = \Tests\Support\TwigTestEnvironment::create();
         foreach (['guest', 'user', 'manager', 'admin', 'unknown'] as $role) {
             $context = [
                 'base_url' => '/shop/', 'csp_nonce' => 'nonce', 'authenticated' => $role !== 'guest',
