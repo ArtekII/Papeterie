@@ -1,0 +1,624 @@
+# TP — Webservices REST avec versions (FlightPHP)
+
+**Niveau** : L3 — travail en binôme
+**Durée estimée** : 3 h
+**Outils** : PHP 8+, FlightPHP 3, SQLite, Git, curl ou Postman
+**IA** : autorisée. L'usage est à noter dans le fichier de suivi (`Suivi-TP-Webservice.md`).
+
+---
+
+## 1. Contexte et objectif
+
+Votre application (version 0) affiche des pages HTML générées par FlightPHP à partir d'une base SQLite. Les données ne sont accessibles que par ces pages.
+
+Dans ce TP, vous allez :
+
+1. exposer les mêmes données en JSON par des **webservices REST** ;
+2. faire évoluer l'API en ajoutant une **version 2**, sans casser les clients de la **version 1**.
+
+Règle d'or du TP : **le modèle n'est écrit qu'une seule fois**. Les pages web et l'API appellent les mêmes classes de modèle. Seule la couche de sortie change (HTML ou JSON).
+
+```
+GET /commandes          → ContrôleurWeb      → Modèle → SQLite → HTML
+GET /api/v1/commandes   → ContrôleurApi V1   → Modèle → SQLite → JSON (format v1)
+GET /api/v2/commandes   → ContrôleurApi V2   → Modèle → SQLite → JSON (format v2)
+```
+
+> Les exemples utilisent la ressource **commandes**. Remplacez-la par la ressource principale de votre application (tout le raisonnement reste valable).
+
+### Compétences visées
+
+- Concevoir des routes REST cohérentes (ressources, verbes, codes HTTP).
+- Séparer modèle, contrôleur et présentation.
+- Distinguer un changement compatible d'un changement cassant.
+- Faire cohabiter plusieurs versions d'une API et organiser le retrait de l'ancienne.
+
+---
+
+## 2. Organisation du code
+
+Structure cible à la fin du TP :
+
+```
+app/
+├── index.php                  ← point d'entrée, chargement des routes
+├── models/
+│   └── CommandeModel.php      ← accès base + validation (partagé)
+├── controllers/
+│   └── web/                   ← pages HTML existantes
+├── api/
+│   ├── routes.php             ← groupes /api/v1 et /api/v2
+│   ├── Reponse.php            ← aides pour les réponses JSON
+│   ├── DeprecationMiddleware.php
+│   ├── v1/
+│   │   ├── CommandeControllerV1.php
+│   │   └── CommandePresenterV1.php
+│   └── v2/
+│       ├── CommandeControllerV2.php
+│       └── CommandePresenterV2.php
+├── docs/
+│   └── API.md
+└── tests/
+    ├── v1.sh
+    └── v2.sh
+```
+
+Table de départ (adaptez-la à votre schéma) :
+
+```sql
+CREATE TABLE commandes (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    client   TEXT NOT NULL,
+    montant  INTEGER NOT NULL,       -- en Ariary
+    statut   TEXT NOT NULL DEFAULT 'en_attente',
+    date_cmd TEXT NOT NULL           -- 'AAAA-MM-JJ'
+);
+```
+
+---
+
+## Partie 0 — Préparation 
+
+1. Créez une branche : `git checkout -b etape-1-webservice`.
+2. Posez un tag sur l'état actuel : `git tag v0`.
+3. Vérifiez que l'application démarre et que les pages s'affichent.
+4. Vérifiez que `curl` ou Postman fonctionne :
+   ```bash
+   curl -i http://localhost:8000/commandes
+   ```
+
+**Vérification** : la page HTML s'affiche, le tag `v0` existe.
+
+---
+
+## Partie 1 — Isoler le modèle 
+
+Si du SQL est écrit directement dans vos routes, il faut l'extraire. Sinon, passez à la partie 2.
+
+### Travail à faire
+
+Créez `models/CommandeModel.php` avec des méthodes statiques (ou une classe instanciée, au choix) :
+
+```php
+<?php
+class CommandeModel
+{
+    public static function lister(): array
+    {
+        $pdo = Flight::db();
+        return $pdo->query('SELECT * FROM commandes ORDER BY id')
+                   ->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public static function trouver(int $id): ?array
+    {
+        // TODO : requête préparée, retourne null si absent
+    }
+
+    public static function creer(array $data): int
+    {
+        // TODO : INSERT, retourne l'id créé
+    }
+
+    public static function modifier(int $id, array $data): bool
+    {
+        // TODO : UPDATE, retourne false si aucune ligne modifiée
+    }
+
+    public static function supprimer(int $id): bool
+    {
+        // TODO : DELETE
+    }
+}
+```
+
+Modifiez ensuite vos routes web pour qu'elles appellent ce modèle.
+
+### Vérification
+
+- Les pages web s'affichent comme avant.
+- Aucune requête SQL ne reste dans les fichiers de routes ou de vues.
+
+### Pièges
+
+- Concaténer des variables dans le SQL au lieu d'utiliser des requêtes préparées.
+- Laisser du HTML dans le modèle.
+
+**Commit** : `refactor: extraction du modèle Commande`
+
+---
+
+## Partie 2 — Première route API v1 : lecture 
+
+### Travail à faire
+
+1. Créez `api/routes.php` et chargez-le depuis `index.php`.
+2. Ajoutez un groupe de routes préfixé par `/api/v1` :
+
+```php
+<?php
+Flight::group('/api/v1', function () {
+    Flight::route('GET /commandes',      [CommandeControllerV1::class, 'lister']);
+    Flight::route('GET /commandes/@id',  [CommandeControllerV1::class, 'lire']);
+});
+```
+
+3. Créez `api/v1/CommandeControllerV1.php` :
+
+```php
+<?php
+class CommandeControllerV1
+{
+    public static function lister(): void
+    {
+        $liste = CommandeModel::lister();
+        Flight::json($liste);
+    }
+
+    public static function lire(int $id): void
+    {
+        // TODO : trouver la commande, répondre 200 avec l'objet
+        //        ou 404 si elle n'existe pas (voir partie 3)
+    }
+}
+```
+
+### Vérification
+
+```bash
+curl -i http://localhost:8000/api/v1/commandes
+```
+
+Contrôlez : statut `200`, en-tête `Content-Type: application/json`, corps JSON valide.
+
+### Questions
+
+1. Que renvoie l'API quand la table est vide ? Est-ce du JSON valide ?
+2. Comparez la page `/commandes` et la réponse JSON : quelles données sont identiques, lesquelles diffèrent ?
+
+**Commit** : `feat(api): GET /api/v1/commandes`
+
+---
+
+## Partie 3 — Codes HTTP et ressource introuvable 
+
+Un webservice communique d'abord par ses **codes de statut**.
+
+| Situation | Code |
+|-----------|------|
+| Lecture réussie | 200 |
+| Création réussie | 201 |
+| Suppression réussie (sans corps) | 204 |
+| Données envoyées invalides | 400 |
+| Ressource inexistante | 404 |
+| Verbe non autorisé sur la route | 405 |
+| Erreur interne | 500 |
+
+### Travail à faire
+
+1. Complétez `lire()` : si l'identifiant n'existe pas, répondez `404` avec un corps JSON.
+2. Créez `api/Reponse.php` pour éviter de répéter le code :
+
+```php
+<?php
+class Reponse
+{
+    public static function ok($data, int $code = 200): void
+    {
+        Flight::json($data, $code);
+    }
+
+    public static function erreur(string $message, int $code): void
+    {
+        Flight::json(['erreur' => $message], $code);
+    }
+}
+```
+
+3. Faites en sorte qu'une URL inexistante sous `/api` renvoie du **JSON** (et non la page d'erreur HTML) :
+
+```php
+Flight::map('notFound', function () {
+    if (str_starts_with(Flight::request()->url, '/api')) {
+        Reponse::erreur('Route introuvable', 404);
+    } else {
+        // page 404 HTML existante
+    }
+});
+```
+
+### Vérification
+
+```bash
+curl -i http://localhost:8000/api/v1/commandes/99999     # 404 + JSON
+curl -i http://localhost:8000/api/v1/inconnu             # 404 + JSON
+```
+
+**Commit** : `feat(api): réponses d'erreur JSON`
+
+---
+
+## Partie 4 — Écriture : POST, PUT, DELETE 
+
+### Travail à faire
+
+Ajoutez dans le groupe `/api/v1` :
+
+| Verbe | Route | Action | Succès | Échecs |
+|-------|-------|--------|--------|--------|
+| POST | `/commandes` | créer | 201 + en-tête `Location` | 400 |
+| PUT | `/commandes/@id` | modifier | 200 | 400, 404 |
+| DELETE | `/commandes/@id` | supprimer | 204 | 404 |
+
+Lecture du corps JSON dans le contrôleur :
+
+```php
+$data = json_decode(Flight::request()->getBody(), true);
+if (!is_array($data)) {
+    Reponse::erreur('Corps JSON invalide', 400);
+    return;
+}
+```
+
+Pour le `201`, ajoutez l'en-tête qui indique l'adresse de la nouvelle ressource :
+
+```php
+Flight::response()->header('Location', "/api/v1/commandes/$id");
+```
+
+### Vérification
+
+```bash
+# Création
+curl -i -X POST http://localhost:8000/api/v1/commandes \
+  -H "Content-Type: application/json" \
+  -d '{"client":"Rakoto","montant":15000,"statut":"en_attente","date_cmd":"2026-12-15"}'
+
+# Modification
+curl -i -X PUT http://localhost:8000/api/v1/commandes/1 \
+  -H "Content-Type: application/json" \
+  -d '{"client":"Rakoto","montant":18000,"statut":"payee","date_cmd":"2026-12-15"}'
+
+# Suppression
+curl -i -X DELETE http://localhost:8000/api/v1/commandes/1
+```
+
+Après chaque appel, rechargez la page web `/commandes` : les changements doivent apparaître. C'est la preuve que web et API partagent le même modèle.
+
+### Pièges
+
+- Répondre `200` à une création.
+- Renvoyer un corps avec un `204`.
+- Oublier de vérifier l'existence de la ressource avant `PUT` et `DELETE`.
+
+**Commit** : `feat(api): création, modification, suppression`
+
+---
+
+## Partie 5 — Validation et format d'erreur v1 
+
+### Travail à faire
+
+1. Ajoutez dans le modèle une méthode de validation commune :
+
+```php
+public static function valider(array $data): array
+{
+    $erreurs = [];
+    if (empty($data['client']))                       $erreurs['client']  = 'obligatoire';
+    if (!isset($data['montant']) || $data['montant'] < 0) $erreurs['montant'] = 'entier positif attendu';
+    // TODO : statut parmi une liste autorisée, date au format AAAA-MM-JJ
+    return $erreurs;
+}
+```
+
+2. Appelez-la dans `POST` et `PUT` ; en cas d'erreur, répondez `400`.
+3. Appelez la **même méthode** dans le formulaire web. Une règle de gestion modifiée une fois s'applique alors partout.
+
+**Format d'erreur de la v1 (imposé)** : un simple message.
+
+```json
+{ "erreur": "montant : entier positif attendu" }
+```
+
+> Ce format est volontairement limité. La version 2 l'améliorera (partie 7).
+
+### Vérification
+
+```bash
+curl -i -X POST http://localhost:8000/api/v1/commandes \
+  -H "Content-Type: application/json" -d '{"client":"","montant":-5}'
+```
+
+Réponse attendue : `400` et un message d'erreur JSON.
+
+**Commit** : `feat(api): validation partagée`
+
+---
+
+## Partie 6 — Pourquoi versionner ? (20 min, lecture et exercice)
+
+Votre API v1 est maintenant utilisée par des clients (une page Vue, une application mobile, le script d'un partenaire). Vous ne contrôlez pas leur calendrier de mise à jour. Si vous changez le format des réponses, ils cessent de fonctionner.
+
+### Changement compatible ou cassant ?
+
+- **Compatible** : un client existant continue de fonctionner sans modification (exemple : ajout d'un champ dans la réponse).
+- **Cassant** : un client existant peut tomber en panne (exemple : renommer un champ).
+
+### Exercice : classez ces changements
+
+Pour chacun, indiquez « compatible » ou « cassant » dans le fichier de suivi, avec une phrase de justification.
+
+1. Ajouter le champ `email` dans la réponse.
+2. Renommer `date_cmd` en `date_commande`.
+3. Passer `montant` de `15000` à `{ "valeur": 15000, "devise": "MGA" }`.
+4. Ajouter un paramètre facultatif `?statut=payee` sur la liste.
+5. Entourer la liste d'un objet `{ "data": [...] }`.
+6. Faire renvoyer `404` au lieu de `200` avec une liste vide.
+
+### Stratégies de versionnement
+
+| Stratégie | Exemple | Avantage | Inconvénient |
+|-----------|---------|----------|--------------|
+| Dans l'URL | `/api/v2/commandes` | Visible, testable dans le navigateur | L'adresse d'une ressource change |
+| En-tête | `Accept: application/vnd.monapp.v2+json` | Adresses stables | Moins visible, plus difficile à tester |
+| Paramètre | `/commandes?version=2` | Simple à mettre en place | Mélange version et filtres |
+
+**Choix pour ce TP : la version dans l'URL.**
+
+---
+
+## Partie 7 — Créer la version 2 
+
+### Cahier des changements de la v2 (imposé)
+
+| # | Changement | v1 | v2 |
+|---|------------|----|----|
+| 1 | Enveloppe de la réponse | `[ {...}, {...} ]` | `{ "data": [...], "meta": {...} }` |
+| 2 | Nom du champ date | `date_cmd` | `date_commande` |
+| 3 | Forme du montant | `15000` | `{ "valeur": 15000, "devise": "MGA" }` |
+| 4 | Pagination | aucune | `?page=1&limite=10` + `meta` |
+| 5 | Filtre | aucun | `?statut=payee` |
+| 6 | Format d'erreur | `{ "erreur": "..." }` | `{ "erreur": { "code": "VALIDATION", "message": "...", "champs": {...} } }` |
+
+Exemple de réponse v2 pour la liste :
+
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "client": "Rakoto",
+      "montant": { "valeur": 15000, "devise": "MGA" },
+      "statut": "payee",
+      "date_commande": "2026-12-15"
+    }
+  ],
+  "meta": { "page": 1, "limite": 10, "total": 42 }
+}
+```
+
+### Architecture : un présentateur par version
+
+Le modèle renvoie toujours les mêmes données brutes. Chaque version possède un **présentateur** qui transforme une ligne de base en objet JSON au format de la version.
+
+```php
+<?php
+// api/v1/CommandePresenterV1.php
+class CommandePresenterV1
+{
+    public static function presenter(array $c): array
+    {
+        return $c; // la v1 renvoie les champs tels que la base les fournit
+    }
+}
+
+// api/v2/CommandePresenterV2.php
+class CommandePresenterV2
+{
+    public static function presenter(array $c): array
+    {
+        return [
+            'id'            => (int) $c['id'],
+            'client'        => $c['client'],
+            'montant'       => ['valeur' => (int) $c['montant'], 'devise' => 'MGA'],
+            'statut'        => $c['statut'],
+            'date_commande' => $c['date_cmd'],
+        ];
+    }
+}
+```
+
+### Travail à faire
+
+1. **Modèle** : ajoutez des paramètres facultatifs et une méthode de comptage. Ce changement doit rester **compatible** : les appels existants (sans paramètres) fonctionnent comme avant.
+
+```php
+public static function lister(?string $statut = null, ?int $limite = null, int $decalage = 0): array
+{
+    // TODO : ajouter WHERE statut = :statut si fourni,
+    //        LIMIT / OFFSET si limite fournie
+}
+
+public static function compter(?string $statut = null): int
+{
+    // TODO
+}
+```
+
+2. **Présentateur v1** : appliquez-le dans `CommandeControllerV1` (`array_map`), sans changer la réponse.
+3. **Contrôleur v2** : créez `CommandeControllerV2` avec les six changements du cahier.
+4. **Routes** : ajoutez le groupe `/api/v2` dans `api/routes.php`.
+5. **Erreurs v2** : adaptez la validation pour renvoyer le détail champ par champ (`champs`).
+
+### Test de non-régression (obligatoire)
+
+Avant de toucher au modèle, écrivez `tests/v1.sh` avec au moins 6 appels `curl` sur la v1 et enregistrez les réponses :
+
+```bash
+#!/bin/bash
+BASE=http://localhost:8000/api/v1
+curl -s $BASE/commandes            > /tmp/v1_liste.json
+curl -s $BASE/commandes/1          > /tmp/v1_une.json
+# TODO : autres appels (404, création, validation)
+```
+
+Gardez ces fichiers comme référence, puis relancez le script après chaque modification de la partie 7 et comparez avec `diff`. **La v1 ne doit pas changer d'un octet** (sauf les en-têtes de dépréciation de la partie 8).
+
+### Vérification
+
+```bash
+curl -s "http://localhost:8000/api/v2/commandes?page=1&limite=5&statut=payee"
+curl -s  http://localhost:8000/api/v1/commandes      # inchangé
+```
+
+### Questions
+
+1. Pourquoi n'est-il pas nécessaire de dupliquer le SQL entre la v1 et la v2 ?
+2. Où modifier le code si une nouvelle règle de validation apparaît ? Combien de fichiers sont concernés ?
+3. Quel changement du cahier aurait pu être ajouté à la v1 sans la casser ? Pourquoi ne l'a-t-on pas fait ?
+
+**Commit** : `feat(api): version 2`
+
+---
+
+## Partie 8 — Annoncer le retrait de la v1 
+
+Supprimer la v1 du jour au lendemain casserait les clients. La pratique courante consiste à **annoncer** le retrait par des en-têtes HTTP.
+
+| En-tête | Rôle | Exemple |
+|---------|------|---------|
+| `Deprecation` | La version est dépréciée | `Deprecation: true` |
+| `Sunset` | Date de retrait prévue | `Sunset: Wed, 30 Jun 2027 23:59:59 GMT` |
+| `Link` | Adresse de la version de remplacement | `</api/v2/commandes>; rel="successor-version"` |
+
+### Travail à faire
+
+1. Créez `api/DeprecationMiddleware.php` :
+
+```php
+<?php
+class DeprecationMiddleware
+{
+    public function before(): void
+    {
+        $r = Flight::response();
+        $r->header('Deprecation', 'true');
+        $r->header('Sunset', 'Wed, 30 Jun 2027 23:59:59 GMT');
+        $r->header('Link', '</api/v2>; rel="successor-version"');
+    }
+}
+```
+
+2. Appliquez-le au groupe v1 (le troisième argument de `Flight::group` reçoit la liste des middlewares) :
+
+```php
+Flight::group('/api/v1', function () {
+    // routes v1
+}, [new DeprecationMiddleware()]);
+```
+
+3. Une version qui n'existe pas (`/api/v9/commandes`) doit renvoyer `404` en JSON (déjà couvert par la partie 3 : vérifiez-le).
+
+### Vérification
+
+```bash
+curl -i http://localhost:8000/api/v1/commandes | head -n 12
+```
+
+Les en-têtes `Deprecation`, `Sunset` et `Link` doivent apparaître. Relancez ensuite `tests/v1.sh` : seul le corps doit être comparé, les en-têtes sont désormais différents.
+
+**Commit** : `feat(api): dépréciation de la v1`
+
+---
+
+## Partie 9 — Documenter l'API 
+
+Rédigez `docs/API.md` avec :
+
+1. la liste des routes de chaque version (verbe, adresse, description, codes de retour) ;
+2. un exemple `curl` et sa réponse pour chaque route ;
+3. le tableau des différences entre v1 et v2 (reprenez le cahier de la partie 7) ;
+4. le calendrier : date de dépréciation de la v1 et date de retrait (`Sunset`) ;
+5. un conseil de migration d'un client v1 vers v2, en 5 lignes maximum.
+
+---
+
+## Partie 10 — Pour aller plus loin (facultatif)
+
+1. Route `GET /api` qui liste les versions disponibles et leur état (`stable`, `dépréciée`).
+2. En-tête de réponse `X-API-Version: 2` sur toutes les réponses.
+3. Négociation par en-tête `Accept` en plus de l'URL.
+4. Tests automatisés (PHPUnit ou script) qui échouent si un champ de la v1 change.
+5. Documentation OpenAPI minimale (`openapi.yaml`) et affichage dans Swagger UI.
+
+---
+
+## Livrables
+
+- Dépôt Git avec la branche `etape-1-webservice` et le tag `v1.0-api` posé en fin de TP.
+- Code conforme à l'organisation de la section 2.
+- `docs/API.md`.
+- `tests/v1.sh` et `tests/v2.sh`.
+- `Suivi-TP-Webservice.md` rempli.
+
+### Critères de contrôle
+
+| Critère | Points de contrôle |
+|---------|--------------------|
+| Modèle partagé | Aucun SQL dans les routes ni dans les contrôleurs d'API |
+| Codes HTTP | 200, 201, 204, 400, 404 utilisés à bon escient |
+| Versions | v1 identique à son comportement d'origine, v2 conforme au cahier |
+| Dépréciation | En-têtes présents sur la v1 uniquement |
+| Documentation | Un tiers extérieur peut utiliser l'API avec `API.md` seul |
+| Historique Git | Un commit par partie, messages clairs |
+
+---
+
+## Aide-mémoire
+
+### Lire le corps JSON, écrire la réponse
+
+```php
+$data = json_decode(Flight::request()->getBody(), true);
+Flight::json($objet, 201);
+Flight::response()->header('Location', '/api/v1/commandes/12');
+```
+
+### Paramètres d'URL (`?page=2&limite=10`)
+
+```php
+$page   = max(1, (int) (Flight::request()->query['page']   ?? 1));
+$limite = min(100, (int) (Flight::request()->query['limite'] ?? 10));
+$decalage = ($page - 1) * $limite;
+```
+
+### Erreurs fréquentes
+
+| Symptôme | Cause probable |
+|----------|----------------|
+| Le corps reçu est vide | En-tête `Content-Type: application/json` absent dans la requête, ou lecture de `$_POST` au lieu du corps brut |
+| Réponse HTML au lieu de JSON sur une erreur | Gestionnaire `notFound` ou d'erreurs non adapté aux routes `/api` |
+| `PUT` renvoie 200 sur un identifiant inexistant | Existence non vérifiée avant la modification |
+| La v1 a changé après la v2 | Modification du format dans le modèle au lieu du présentateur |
+| Les en-têtes de dépréciation n'apparaissent pas | Middleware non passé en troisième argument du groupe |
