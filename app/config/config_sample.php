@@ -44,6 +44,10 @@ return [
         // Validated orders older than this many days are flagged as late.
         'late_order_days' => 7,
     ],
+    'api' => [
+        'token' => '',
+        'user_id' => null,
+    ],
     'runway' => [
         'index_root' => 'public/index.php',
         'app_root' => 'app/',

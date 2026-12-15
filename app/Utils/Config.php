@@ -36,6 +36,8 @@ final class Config
         'DB_SQLITE_PATH' => 'database.file_path',
         'DASHBOARD_LOW_STOCK_THRESHOLD' => 'dashboard.low_stock_threshold',
         'DASHBOARD_LATE_ORDER_DAYS' => 'dashboard.late_order_days',
+        'API_TOKEN' => 'api.token',
+        'API_USER_ID' => 'api.user_id',
     ];
 
     /**
@@ -150,7 +152,7 @@ final class Config
             return in_array(strtolower($raw), ['1', 'true', 'yes', 'on'], true);
         }
 
-        if ($path === 'dashboard.low_stock_threshold' || $path === 'dashboard.late_order_days') {
+        if ($path === 'dashboard.low_stock_threshold' || $path === 'dashboard.late_order_days' || $path === 'api.user_id') {
             return (int) $raw;
         }
 

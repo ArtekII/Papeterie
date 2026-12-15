@@ -82,6 +82,35 @@ class RoutesTest extends TestCase
         self::assertSame(6, $productRoutes);
     }
 
+    public function testApiV1RoutesAreBearerProtectedWithoutSessionMiddlewares(): void
+    {
+        $app = new \flight\Engine();
+        $guard = new \App\Middleware\PermissionMiddleware(
+            $app, $this->createMock(\flight\Session::class),
+            new \flight\database\SimplePdo('sqlite::memory:'),
+            new \App\Utils\Config([]), new \App\Utils\Permissions()
+        );
+        $container = $this->createMock(\Dice\Dice::class);
+        $container->method('create')->willReturn($guard);
+        $router = new Router();
+        require __DIR__ . '/../../app/config/routes.php';
+
+        $apiRoutes = 0;
+        foreach ($router->getRoutes() as $route) {
+            if (strpos($route->pattern, '/api/v1') !== 0) {
+                continue;
+            }
+            $apiRoutes++;
+            self::assertContains('GET', $route->methods);
+            self::assertSame(\App\Controller\Api\V1\OrderControllerV1::class, $route->callback[0]);
+            self::assertContains(SecurityHeadersMiddleware::class, $route->middleware);
+            self::assertContains(\App\Middleware\ApiAuthMiddleware::class, $route->middleware);
+            self::assertNotContains(AuthMiddleware::class, $route->middleware);
+            self::assertNotContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
+        }
+        self::assertSame(2, $apiRoutes);
+    }
+
     /**
      * Flight hands URL parameters such as @id to controllers as strings. With
      * strict_types an `int $id` signature turns every such page into a TypeError.

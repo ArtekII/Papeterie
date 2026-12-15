@@ -9,6 +9,7 @@
  * @var \Dice\Dice $container
  */
 
+use App\Controller\Api\V1\OrderControllerV1;
 use App\Controller\ClientController;
 use App\Controller\OrderController;
 use App\Controller\HomeController;
@@ -17,6 +18,7 @@ use App\Controller\AuthController;
 use App\Controller\PreferencesController;
 use App\Controller\ArchiveController;
 use App\Controller\AdminController;
+use App\Middleware\ApiAuthMiddleware;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
 use App\Middleware\PermissionMiddleware;
@@ -87,4 +89,9 @@ $router->group('', function (Router $router) use ($guard) {
     $router->get('/', [HomeController::class, 'index']);
 
     $router->get('/hello/@name', [HomeController::class, 'hello']);
+
+    $router->group('/api/v1', function (Router $router) {
+        $router->get('/commandes', [OrderControllerV1::class, 'index']);
+        $router->get('/commandes/@id:[0-9]+', [OrderControllerV1::class, 'show']);
+    }, [ApiAuthMiddleware::class]);
 }, [SecurityHeadersMiddleware::class]);

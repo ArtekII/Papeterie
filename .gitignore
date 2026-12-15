@@ -5,8 +5,10 @@ app/log/
 tests/*
 !tests/Unit/
 tests/Unit/*
+!tests/Unit/ApiAuthMiddlewareTest.php
 !tests/Unit/FormValidationTest.php
 !tests/Unit/OrderControllerTest.php
+!tests/Unit/OrderControllerV1Test.php
 !tests/Unit/OrderStatusHistoryTest.php
 !tests/Unit/ViewsTest.php
 !tests/Unit/ArchiveManagerTest.php

@@ -81,6 +81,21 @@ class ConfigTest extends TestCase
         self::assertSame(7, (new Config($merged))->get('dashboard.late_order_days'));
     }
 
+    public function testApiEnvValuesAreMappedAndUserIdIsCastToInteger(): void
+    {
+        $file = ['api' => ['token' => '', 'user_id' => null]];
+
+        $merged = Config::mergeEnv($file, ['API_TOKEN' => 'secret', 'API_USER_ID' => '7']);
+        $config = new Config($merged);
+        self::assertSame('secret', $config->get('api.token'));
+        self::assertSame(7, $config->get('api.user_id'));
+
+        $merged = Config::mergeEnv($file, ['API_TOKEN' => '', 'API_USER_ID' => '']);
+        $config = new Config($merged);
+        self::assertSame('', $config->get('api.token'));
+        self::assertNull($config->get('api.user_id'));
+    }
+
     public function testMergeEnvIgnoresEmptyValues(): void
     {
         $file = [
