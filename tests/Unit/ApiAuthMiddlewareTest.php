@@ -97,4 +97,21 @@ class ApiAuthMiddlewareTest extends TestCase
         self::assertSame(503, $this->status);
         self::assertSame(['erreur' => 'API non configurée'], $this->payload);
     }
+
+    public function testV2RejectsInvalidTokensWithStructuredErrors(): void
+    {
+        $middleware = new \App\Middleware\ApiAuthMiddlewareV2(
+            $this->app, new Config(['api' => ['token' => 'secret']]),
+            new \App\Controller\Api\V2\ApiResponderV2($this->app)
+        );
+        foreach (['', 'Bearer wrong'] as $header) {
+            $this->requestWithHeader($header);
+            self::assertFalse($middleware->before([]));
+            self::assertSame(401, $this->status);
+            self::assertIsArray($this->payload);
+            self::assertSame('UNAUTHORIZED', $this->payload['erreur']['code']);
+        }
+        $this->requestWithHeader('Bearer secret');
+        self::assertTrue($middleware->before([]));
+    }
 }

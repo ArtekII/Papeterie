@@ -20,8 +20,8 @@
 | 3 | Codes HTTP et erreurs JSON | Fait | 25 | 42d2e4c |
 | 4 | POST, PUT, DELETE | Fait | 30 | e57acec |
 | 5 | Validation et format d'erreur v1 | Fait | 5 | e57acec |
-| 6 | Pourquoi versionner (exercice) | Fait | 10 |  |
-| 7 | Version 2 | À faire | | |
+| 6 | Pourquoi versionner (exercice) | Fait | 10 | 071e539 |
+| 7 | Version 2 | Fait | 35 | À renseigner |
 | 8 | Dépréciation de la v1 | À faire | | |
 | 9 | Documentation | À faire | | |
 | 10 | Facultatif | À faire | | |
@@ -154,9 +154,43 @@ HTTP/1.1 400 Bad Request
 
 ### Partie 7 — Liste v2 avec pagination et filtre
 
+La v2 est disponible sous `/api/v2/commandes` pour les cinq routes. Elle
+réutilise `Order::activePage()`, `countActive()` et `activeById()`, déjà
+présents, ainsi que `OrderCreator` et `ArchiveManager`. Les présentateurs
+et répondeurs adaptent les sorties. Les statuts de Papeterie sont `draft`,
+`validated`, `delivered`, `cancelled`.
+
+Vérification HTTP sur des bases temporaires :
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Api/run.ps1
 ```
-(commande + réponse)
+
+Résultat constaté :
+
 ```
+v1: all 8 response bodies and statuses are identical.
+v2: 14 HTTP calls and response formats verified.
+composer check -> OK (345 tests, 3869 assertions, PHPStan sans erreur)
+```
+
+L'appel de liste exécuté par `tests/v2.sh` est :
+
+```bash
+curl -i -H "Authorization: Bearer $API_TOKEN" \
+  "$API_TEST_URL/api/v2/commandes?page=1&limite=5&statut=validated"
+```
+
+Sur la fixture : `200`, `Content-Type: application/json`, une commande sous
+`data`, `montant: {"valeur":800,"devise":"MGA"}`, `date_commande` et
+`meta: {"page":1,"limite":5,"total":1}`. Un POST invalide renvoie `400`
+avec `erreur.code: "VALIDATION"` et `erreur.champs["lines.0.quantity"]`.
+L'authentification et les erreurs de route/verbe utilisent aussi le format v2.
+
+Les références v1 ont été enregistrées avant les changements de code, puis
+comparées avec `diff`. Les dates des fixtures sont figées et les écritures
+de test ne touchent pas les commandes habituelles. Les scripts et références
+sont dans `tests/v1.sh`, `tests/v2.sh` et `tests/Api/`.
 
 ### Partie 8 — En-têtes de dépréciation sur la v1
 
@@ -191,15 +225,21 @@ Les mêmes commandes actives, le même ordre et les mêmes noms de client/auteur
 
 **Partie 7 — Pourquoi n'est-il pas nécessaire de dupliquer le SQL entre la v1 et la v2 ?**
 
-…
+Les deux versions appellent les mêmes modèles ActiveRecord et services métier.
+Le filtrage, la pagination et le comptage existaient dans `Order` ; seules la
+lecture des paramètres et la présentation des réponses changent.
 
 **Partie 7 — Où modifier le code si une nouvelle règle de validation apparaît ? Combien de fichiers sont concernés ?**
 
-…
+Une règle métier sur le client ou les lignes se modifie dans
+`app/Utils/OrderCreator.php` : un seul fichier de règles partagé par le web,
+la v1 et la v2. Les tests de cette règle doivent également être mis à jour.
 
 **Partie 7 — Quel changement du cahier aurait pu être ajouté à la v1 sans la casser ? Pourquoi ne l'a-t-on pas fait ?**
 
-…
+Le filtre facultatif `?statut=` aurait pu être ajouté sans changer les appels
+qui ne le fournissent pas. Il est réservé à la v2 pour conserver le contrat v1
+tel quel et regrouper les évolutions du TP dans la nouvelle version.
 
 ---
 
@@ -207,12 +247,12 @@ Les mêmes commandes actives, le même ordre et les mêmes noms de client/auteur
 
 | Appel testé | Réponse identique avant/après la v2 ? (oui/non) | Si non, correction apportée |
 |-------------|-----------------------------------------------|-----------------------------|
-| Liste | | |
-| Un élément | | |
-| Élément inexistant (404) | | |
-| Création | | |
-| Validation (400) | | |
-| Suppression | | |
+| Liste | oui | Corps et code identiques aux références de `tests/Api/expected-v1/`. |
+| Un élément | oui | Comparaison exacte sur une fixture avec date fixe. |
+| Élément inexistant (404) | oui | Message v1 conservé. |
+| Création | oui | Corps et code identiques ; `Location` v1 également vérifié. |
+| Validation (400) | oui | Message simple v1 conservé, sans détail v2. |
+| Suppression | oui | `204` et corps vide conservés ; lecture suivante en `404`. |
 
 ---
 
@@ -228,6 +268,7 @@ Les mêmes commandes actives, le même ordre et les mêmes noms de client/auteur
 | 3 | Le sujet propose `str_starts_with()` et une classe `Reponse` statique avec `Flight::json()`. | Préférence pour `strpos(...) === 0` (portable) et `ApiResponder` injecté ; les maps `notFound`/`methodNotFound` restent dans `services.php` avec `$app->map()`. |
 | 5 | PowerShell affichait le statut HTTP sans le corps JSON ; `ErrorDetails.Message` restait vide. | Utilisation de `curl.exe -i` avec le JSON envoyé sur l'entrée standard (`--data-binary '@-'`) pour afficher le statut et le corps. |
 | 5 | Le PUT de validation visait une commande déjà archivée et renvoyait `404`. | Création d'un nouveau brouillon avant le PUT invalide ; le test renvoie alors `400` avec le message attendu. |
+| 7 | Les dates courantes du seed rendaient la comparaison HTTP non reproductible. | Date du seed et horloge des services figées uniquement dans la fixture isolée |
 | | | |
 
 ---
@@ -244,6 +285,7 @@ L'IA est autorisée. Notez chaque usage significatif.
 | 3 | OpenCode (IA) | Centraliser les erreurs JSON et traiter 404/405/500 sous `/api`. | Adaptée : `api/Reponse.php` devenu `ApiResponder` injecté ; `ApiErrorHandler` testable séparément au lieu de fermetures `Flight::map()` dans les contrôleurs. | `composer check` (286 tests), curl 404/405 sur un serveur local. |
 | 4 | Codex (IA) | Ajouter POST, PUT et DELETE en réutilisant les services métier et permissions de Papeterie. | Adaptée au schéma : `client_id`/`lines`, auteur configuré par `API_USER_ID`, montants calculés et suppression douce. | Tests des écritures, permissions et erreurs, curl 201/200/204/404/401 sur une base temporaire. |
 | 5 | Codex (IA) | Vérifier la validation partagée | Adaptée à PowerShell : affichage du JSON avec `curl.exe` lorsque `ErrorDetails.Message` est vide ; réutilisation de la validation déjà implémentée en partie 4. | Tests manuels POST/PUT avec réponses `400` |
+| 7 | Codex (IA) | Ajouter la v2 et vérifier la non-régression de la v1. | Adaptée aux modèles existants, aux statuts de Papeterie et à l'injection de dépendances ; scripts HTTP isolés utilisables depuis PowerShell. |  `composer check`, comparaison exacte de huit réponses v1. |
 | | | | | |
 | | | | | |
 

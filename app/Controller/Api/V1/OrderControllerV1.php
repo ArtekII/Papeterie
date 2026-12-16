@@ -23,11 +23,11 @@ class OrderControllerV1
     private const PER_PAGE = 20;
 
     /** @var SimplePdo */
-    private $db;
+    protected $db;
     /** @var ApiResponder */
     private $responder;
     /** @var Engine */
-    private $app;
+    protected $app;
     /** @var Config */
     private $config;
     /** @var OrderCreator */
@@ -75,7 +75,7 @@ class OrderControllerV1
             $this->writeError($exception);
             return;
         }
-        $this->app->response()->header('Location', $this->config->baseUrl() . 'api/v1/commandes/' . $id);
+        $this->app->response()->header('Location', $this->config->baseUrl() . 'api/' . $this->version() . '/commandes/' . $id);
         $this->respondOrder($id, 201);
     }
 
@@ -161,7 +161,7 @@ class OrderControllerV1
         return ['client_id' => (string) $clientId, 'lines' => $rows];
     }
 
-    private function writeError(DomainException $exception): void
+    protected function writeError(DomainException $exception): void
     {
         if ($exception instanceof OrderValidationException) {
             $this->responder->error(implode(' ', $exception->errors()), 400);
@@ -186,11 +186,25 @@ class OrderControllerV1
         $author = (new User($this->db))->activeById((int) $order->user_id);
         $lines = (new OrderLine($this->db))->forOrder($orderId);
 
-        $this->responder->ok(OrderPresenterV1::one(
+        $this->responder->ok($this->presentOrder(
             $order,
             $lines,
             $client !== null ? (string) $client->name : null,
             $author !== null ? (string) $author->name : null
         ), $code);
+    }
+
+    protected function version(): string
+    {
+        return 'v1';
+    }
+
+    /**
+     * @param list<OrderLine> $lines
+     * @return array<string, mixed>
+     */
+    protected function presentOrder(Order $order, array $lines, ?string $client, ?string $author): array
+    {
+        return OrderPresenterV1::one($order, $lines, $client, $author);
     }
 }

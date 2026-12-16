@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Controller\Api\ApiErrorHandler;
 use App\Controller\Api\ApiResponder;
+use App\Controller\Api\V2\ApiResponderV2;
 use flight\Engine;
 use flight\net\Response;
 use flight\net\Route;
@@ -56,7 +57,7 @@ class ApiErrorHandlerTest extends TestCase
 
     private function handler(): ApiErrorHandler
     {
-        return new ApiErrorHandler($this->app, new ApiResponder($this->app));
+        return new ApiErrorHandler($this->app, new ApiResponder($this->app), new ApiResponderV2($this->app));
     }
 
     public function testNotFoundReturnsJson404ForApiUrls(): void
@@ -101,5 +102,32 @@ class ApiErrorHandlerTest extends TestCase
 
         self::assertSame(500, $this->status);
         self::assertSame(['erreur' => 'Erreur interne'], $this->payload);
+    }
+
+    public function testV2GlobalErrorsUseStructuredFormat(): void
+    {
+        $this->requestWithUrl('/api/v2/inconnu');
+        $this->handler()->notFound();
+        self::assertSame(404, $this->status);
+        self::assertIsArray($this->payload);
+        self::assertSame('NOT_FOUND', $this->payload['erreur']['code']);
+        self::assertInstanceOf(\stdClass::class, $this->payload['erreur']['champs']);
+
+        $this->handler()->methodNotFound(new Route('/api/v2/commandes', static function (): void {}, ['GET'], false));
+        self::assertSame(405, $this->status);
+        self::assertSame('METHOD_NOT_ALLOWED', $this->payload['erreur']['code']);
+        self::assertSame('GET', $this->response->getHeader('Allow'));
+
+        $this->handler()->serverError();
+        self::assertSame(500, $this->status);
+        self::assertSame('INTERNAL_ERROR', $this->payload['erreur']['code']);
+        self::assertSame('Erreur interne', $this->payload['erreur']['message']);
+    }
+
+    public function testOtherVersionsDoNotAccidentallyUseV2Format(): void
+    {
+        $this->requestWithUrl('/api/v20/inconnu');
+        $this->handler()->notFound();
+        self::assertSame(['erreur' => 'Route introuvable'], $this->payload);
     }
 }

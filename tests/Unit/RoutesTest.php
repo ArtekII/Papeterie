@@ -82,7 +82,17 @@ class RoutesTest extends TestCase
         self::assertSame(6, $productRoutes);
     }
 
-    public function testApiV1RoutesAreBearerProtectedWithoutSessionMiddlewares(): void
+    /** @return array<string, array{string, class-string, class-string}> */
+    public static function apiVersions(): array
+    {
+        return [
+            'v1' => ['v1', \App\Controller\Api\V1\OrderControllerV1::class, \App\Middleware\ApiAuthMiddleware::class],
+            'v2' => ['v2', \App\Controller\Api\V2\OrderControllerV2::class, \App\Middleware\ApiAuthMiddlewareV2::class],
+        ];
+    }
+
+    /** @dataProvider apiVersions */
+    public function testApiRoutesAreBearerProtectedWithoutSessionMiddlewares(string $version, string $controller, string $middleware): void
     {
         $app = new \flight\Engine();
         $guard = new \App\Middleware\PermissionMiddleware(
@@ -97,15 +107,15 @@ class RoutesTest extends TestCase
 
         $apiRoutes = 0;
         foreach ($router->getRoutes() as $route) {
-            if (strpos($route->pattern, '/api/v1') !== 0) {
+            if (strpos($route->pattern, '/api/' . $version) !== 0) {
                 continue;
             }
             $apiRoutes++;
             $methods = ['index' => 'GET', 'show' => 'GET', 'store' => 'POST', 'update' => 'PUT', 'destroy' => 'DELETE'];
             self::assertContains($methods[$route->callback[1]], $route->methods);
-            self::assertSame(\App\Controller\Api\V1\OrderControllerV1::class, $route->callback[0]);
+            self::assertSame($controller, $route->callback[0]);
             self::assertContains(SecurityHeadersMiddleware::class, $route->middleware);
-            self::assertContains(\App\Middleware\ApiAuthMiddleware::class, $route->middleware);
+            self::assertContains($middleware, $route->middleware);
             self::assertNotContains(AuthMiddleware::class, $route->middleware);
             self::assertNotContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
         }

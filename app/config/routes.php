@@ -10,6 +10,7 @@
  */
 
 use App\Controller\Api\V1\OrderControllerV1;
+use App\Controller\Api\V2\OrderControllerV2;
 use App\Controller\ClientController;
 use App\Controller\OrderController;
 use App\Controller\HomeController;
@@ -19,6 +20,7 @@ use App\Controller\PreferencesController;
 use App\Controller\ArchiveController;
 use App\Controller\AdminController;
 use App\Middleware\ApiAuthMiddleware;
+use App\Middleware\ApiAuthMiddlewareV2;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
 use App\Middleware\PermissionMiddleware;
@@ -97,4 +99,12 @@ $router->group('', function (Router $router) use ($guard) {
         $router->put('/commandes/@id:[0-9]+', [OrderControllerV1::class, 'update']);
         $router->delete('/commandes/@id:[0-9]+', [OrderControllerV1::class, 'destroy']);
     }, [ApiAuthMiddleware::class]);
+
+    $router->group('/api/v2', function (Router $router) {
+        $router->get('/commandes', [OrderControllerV2::class, 'index']);
+        $router->get('/commandes/@id:[0-9]+', [OrderControllerV2::class, 'show']);
+        $router->post('/commandes', [OrderControllerV2::class, 'store']);
+        $router->put('/commandes/@id:[0-9]+', [OrderControllerV2::class, 'update']);
+        $router->delete('/commandes/@id:[0-9]+', [OrderControllerV2::class, 'destroy']);
+    }, [ApiAuthMiddlewareV2::class]);
 }, [SecurityHeadersMiddleware::class]);

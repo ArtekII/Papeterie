@@ -1,0 +1,4 @@
+# Shell scripts must remain runnable after a Windows checkout.
+*.sh text eol=lf
+# Preserve response snapshots byte for byte, including empty 204 bodies.
+tests/Api/expected-v1/* -text

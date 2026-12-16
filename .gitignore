@@ -4,6 +4,9 @@ app/cache/
 app/log/
 *.sqlite
 tests/*
+!tests/v1.sh
+!tests/v2.sh
+!tests/Api/
 !tests/Unit/
 tests/Unit/*
 !tests/Unit/ApiAuthMiddlewareTest.php
@@ -11,6 +14,7 @@ tests/Unit/*
 !tests/Unit/FormValidationTest.php
 !tests/Unit/OrderControllerTest.php
 !tests/Unit/OrderControllerV1Test.php
+!tests/Unit/OrderControllerV2Test.php
 !tests/Unit/OrderStatusHistoryTest.php
 !tests/Unit/ViewsTest.php
 !tests/Unit/ArchiveManagerTest.php

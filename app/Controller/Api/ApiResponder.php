@@ -9,7 +9,7 @@ use flight\Engine;
 class ApiResponder
 {
     /** @var Engine */
-    private $app;
+    protected $app;
 
     public function __construct(Engine $app)
     {

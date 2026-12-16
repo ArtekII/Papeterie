@@ -18,6 +18,7 @@ use App\Utils\Config;
 use App\Utils\Navigation;
 use App\Controller\Api\ApiErrorHandler;
 use App\Controller\Api\ApiResponder;
+use App\Controller\Api\V2\ApiResponderV2;
 use App\Controller\ErrorController;
 use App\Utils\DatabaseFactory;
 use App\Utils\Permissions;
@@ -181,7 +182,8 @@ $app->map('render', function (string $template, array $data = []) use ($app, $tw
 });
 
 $apiResponder = new ApiResponder($app);
-$apiErrors = new ApiErrorHandler($app, $apiResponder);
+$apiResponderV2 = new ApiResponderV2($app);
+$apiErrors = new ApiErrorHandler($app, $apiResponder, $apiResponderV2);
 
 $app->map('error', function (\Throwable $exception) use ($app, $apiErrors) {
     Debugger::log($exception);
@@ -228,6 +230,7 @@ $container = new Dice();
 $substitutions = [
     Engine::class => $app,
     ApiResponder::class => $apiResponder,
+    ApiResponderV2::class => $apiResponderV2,
     ApiErrorHandler::class => $apiErrors,
     Config::class => $config,
     Environment::class => $twig,
