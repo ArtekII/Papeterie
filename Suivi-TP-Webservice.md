@@ -1,7 +1,7 @@
 # Suivi — TP Webservices REST avec versions
 
 **Binôme** : ………………………………………………
-**Classe / promotion** : ………………………………………………
+**Classe / promotion** : Groupe B P18
 **Dépôt Git** : https://github.com/ArtekII/Papeterie.git
 **Branche** : `etape-1-webservice` · **Tag initial** : `v0`
 
@@ -18,7 +18,7 @@
 | 1 | Isoler le modèle | Fait | 20 | e0384bb |
 | 2 | Première route API v1 | Fait | 35 | fe2dff0 |
 | 3 | Codes HTTP et erreurs JSON | Fait | 25 | 42d2e4c |
-| 4 | POST, PUT, DELETE | À faire | | |
+| 4 | POST, PUT, DELETE | Fait | 30 | e57acec |
 | 5 | Validation et format d'erreur v1 | À faire | | |
 | 6 | Pourquoi versionner (exercice) | À faire | | |
 | 7 | Version 2 | À faire | | |
@@ -37,17 +37,17 @@ Collez, pour chaque partie terminée, la commande `curl` utilisée et les premi�
 ```
 git tag v0
 git switch -c etape-1-webservice
-curl -i http://127.0.0.1:8000/            → 200, page d'accueil HTML
-curl -i http://127.0.0.1:8000/commandes   → 303 (redirection vers /connexion, route protégée)
-composer check                            → OK (269 tests, PHPStan sans erreur)
+curl -i http://127.0.0.1:8000/            -> 200, page d'accueil HTML
+curl -i http://127.0.0.1:8000/commandes   -> 303 (redirection vers /connexion, route protégée)
+composer check                            -> OK (269 tests, PHPStan sans erreur)
 ```
 
 ### Partie 1 — Isoler le modèle
 
 ```
-vendor/bin/phpunit tests/Unit/OrderStatusHistoryTest.php → OK (2 tests, 9 assertions)
-composer check                                           → OK (271 tests, 3374 assertions, PHPStan sans erreur)
-grep -E "runQuery|SELECT |INSERT |UPDATE |DELETE FROM" app/Controller → aucun résultat
+vendor/bin/phpunit tests/Unit/OrderStatusHistoryTest.php -> OK (2 tests, 9 assertions)
+composer check                                           -> OK (271 tests, 3374 assertions, PHPStan sans erreur)
+grep -E "runQuery|SELECT |INSERT |UPDATE |DELETE FROM" app/Controller -> aucun résultat
 ```
 
 ### Partie 2 — `GET /api/v1/commandes`
@@ -55,16 +55,16 @@ grep -E "runQuery|SELECT |INSERT |UPDATE |DELETE FROM" app/Controller → aucun 
 ```
 API_TOKEN=test-token php -d variables_order=EGPCS -S 127.0.0.1:8002 -t public
 curl -i -H "Authorization: Bearer wrong" http://127.0.0.1:8002/api/v1/commandes
-  → 401, Content-Type: application/json, {"erreur":"Jeton Bearer invalide"}
+  -> 401, Content-Type: application/json, {"erreur":"Jeton Bearer invalide"}
 
 curl -i -H "Authorization: Bearer test-token" http://127.0.0.1:8002/api/v1/commandes
-  → 200, Content-Type: application/json
-  → [{"id":3,"client":"Miora Tiana","auteur":"Admin","date_cmd":"2026-12-11 11:24:07","statut":"delivered","lignes":1,"montant":600}, ...]
+  -> 200, Content-Type: application/json
+  -> [{"id":3,"client":"Miora Tiana","auteur":"Admin","date_cmd":"2026-12-11 11:24:07","statut":"delivered","lignes":1,"montant":600}, ...]
 
 curl -i -H "Authorization: Bearer test-token" http://127.0.0.1:8002/api/v1/commandes/1
-  → 200, {"id":1,"client":"Rakoto Andry","auteur":"Vendeur","date_cmd":"2026-12-01 10:00:00","statut":"validated","lignes":[...],"montant":800}
+  -> 200, {"id":1,"client":"Rakoto Andry","auteur":"Vendeur","date_cmd":"2026-12-01 10:00:00","statut":"validated","lignes":[...],"montant":800}
 
-composer check → OK (281 tests, 3431 assertions, PHPStan sans erreur)
+composer check -> OK (281 tests, 3431 assertions, PHPStan sans erreur)
 ```
 
 ### Partie 3 — 404 JSON
@@ -72,21 +72,40 @@ composer check → OK (281 tests, 3431 assertions, PHPStan sans erreur)
 ```
 API_TOKEN=test-token php -d variables_order=EGPCS -S 127.0.0.1:8004 -t public
 curl -i -H "Authorization: Bearer test-token" http://127.0.0.1:8004/api/v1/commandes/99999
-  → 404, Content-Type: application/json, {"erreur":"Commande introuvable"}
+  -> 404, Content-Type: application/json, {"erreur":"Commande introuvable"}
 
 curl -i http://127.0.0.1:8004/api/v1/inconnu
-  → 404, Content-Type: application/json, {"erreur":"Route introuvable"}
+  -> 404, Content-Type: application/json, {"erreur":"Route introuvable"}
 
 curl -i -X POST -H "Authorization: Bearer test-token" http://127.0.0.1:8004/api/v1/commandes
-  → 405, Allow: GET, HEAD, OPTIONS, {"erreur":"Méthode non autorisée"}
+  -> 405, Allow: GET, HEAD, OPTIONS, {"erreur":"Méthode non autorisée"}
 
-composer check → OK (286 tests, 3444 assertions, PHPStan sans erreur)
+composer check -> OK (286 tests, 3444 assertions, PHPStan sans erreur)
 ```
 
 ### Partie 4 — POST / PUT / DELETE
 
 ```
-(commandes + codes de statut obtenus)
+create.json : {"client_id":1,"lines":[{"product_id":1,"quantity":2}]}
+update.json : {"lines":[{"product_id":1,"quantity":3}]}
+
+curl.exe -i -H "Authorization: Bearer smoke-token" -H "Content-Type: application/json" --data-binary @create.json http://127.0.0.1:60040/api/v1/commandes
+  -> HTTP/1.1 201 Created, Content-Type: application/json, Location: /api/v1/commandes/2
+  -> {"id":2,"client":"Rakoto Andry","auteur":"Admin",...,"statut":"draft",...,"montant":1000}
+
+curl.exe -i -X PUT -H "Authorization: Bearer smoke-token" -H "Content-Type: application/json" --data-binary @update.json http://127.0.0.1:60040/api/v1/commandes/2
+  -> HTTP/1.1 200 OK, montant : 1500, quantité : 3
+
+curl.exe -i -X DELETE -H "Authorization: Bearer smoke-token" http://127.0.0.1:60040/api/v1/commandes/2
+  -> HTTP/1.1 204 No Content, corps vide
+
+curl.exe -i -H "Authorization: Bearer smoke-token" http://127.0.0.1:60040/api/v1/commandes/2
+  -> HTTP/1.1 404 Not Found, {"erreur":"Commande introuvable"}
+
+curl.exe -i -X POST -H "Content-Type: application/json" --data-binary @create.json http://127.0.0.1:60040/api/v1/commandes
+  -> HTTP/1.1 401 Unauthorized, {"erreur":"Jeton Bearer invalide"}
+
+composer check -> OK (322 tests, 3700 assertions, PHPStan sans erreur)
 ```
 
 ### Partie 5 — Validation (400)
@@ -183,6 +202,7 @@ L'IA est autorisée. Notez chaque usage significatif.
 | 1 | OpenCode (IA) | Extraire la requête SQL de l'historique des statuts vers `OrderStatusHistory` avec ActiveRecord et ajouter un test SQLite. | Adaptée : utilisation de `select()`, `join()`, `eq()`, `order()` et `findAll()` au lieu d'un `CommandeModel` statique générique. | `vendor/bin/phpunit tests/Unit/OrderStatusHistoryTest.php`, `composer check`, relecture de `app/views/orders/show.twig`. |
 | 2 | OpenCode (IA) | Ajouter les routes `/api/v1/commandes`, le middleware Bearer, le presenter v1 et les tests. | Adaptée : `Flight::group()/Flight::json()` remplacés par `$router->group()` et `$app->json()` ; `show(string $id)` pour respecter le passage des paramètres par Flight. | `composer check` (281 tests), curl 401/200 sur un serveur local. |
 | 3 | OpenCode (IA) | Centraliser les erreurs JSON et traiter 404/405/500 sous `/api`. | Adaptée : `api/Reponse.php` devenu `ApiResponder` injecté ; `ApiErrorHandler` testable séparément au lieu de fermetures `Flight::map()` dans les contrôleurs. | `composer check` (286 tests), curl 404/405 sur un serveur local. |
+| 4 | Codex (IA) | Ajouter POST, PUT et DELETE en réutilisant les services métier et permissions de Papeterie. | Adaptée au schéma : `client_id`/`lines`, auteur configuré par `API_USER_ID`, montants calculés et suppression douce. | Tests des écritures, permissions et erreurs ; `composer check` (322 tests), curl 201/200/204/404/401 sur une base temporaire. |
 | | | | | |
 | | | | | |
 
