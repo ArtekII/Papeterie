@@ -20,7 +20,7 @@
 | 3 | Codes HTTP et erreurs JSON | Fait | 25 | 42d2e4c |
 | 4 | POST, PUT, DELETE | Fait | 30 | e57acec |
 | 5 | Validation et format d'erreur v1 | Fait | 5 | e57acec |
-| 6 | Pourquoi versionner (exercice) | À faire | |  |
+| 6 | Pourquoi versionner (exercice) | Fait | 10 |  |
 | 7 | Version 2 | À faire | | |
 | 8 | Dépréciation de la v1 | À faire | | |
 | 9 | Documentation | À faire | | |
@@ -170,12 +170,12 @@ HTTP/1.1 400 Bad Request
 
 | # | Changement | Compatible ou cassant | Justification (1 phrase) |
 |---|------------|-----------------------|--------------------------|
-| 1 | Ajouter le champ `email` | | |
-| 2 | Renommer `date_cmd` en `date_commande` | | |
-| 3 | Passer `montant` à un objet `{valeur, devise}` | | |
-| 4 | Ajouter le paramètre facultatif `?statut=` | | |
-| 5 | Entourer la liste d'un objet `{ "data": [...] }` | | |
-| 6 | Renvoyer 404 au lieu d'une liste vide | | |
+| 1 | Ajouter le champ `email` | **Compatible** | Les champs existants restent disponibles, les clients peuvent ignorer le nouveau champ |
+| 2 | Renommer `date_cmd` en `date_commande` | **Cassant** | Les clients qui lisent `date_cmd` ne le trouvent plus |
+| 3 | Passer `montant` à un objet `{valeur, devise}` | **Cassant** | Les clients attendent un nombre et recoi mainetant un objet |
+| 4 | Ajouter le paramètre facultatif `?statut=` | **Compatible** | Sans ce parametre, le comportement reste identique |
+| 5 | Entourer la liste d'un objet `{ "data": [...] }` | **Cassant** | Les clients attendent directement un tableau a la racine |
+| 6 | Renvoyer 404 au lieu d'une liste vide | **Cassant** | Une lecture auparavant reussie est desormais traitee comme une erreur |
 
 ---
 
