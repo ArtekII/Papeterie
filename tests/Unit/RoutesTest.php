@@ -101,14 +101,15 @@ class RoutesTest extends TestCase
                 continue;
             }
             $apiRoutes++;
-            self::assertContains('GET', $route->methods);
+            $methods = ['index' => 'GET', 'show' => 'GET', 'store' => 'POST', 'update' => 'PUT', 'destroy' => 'DELETE'];
+            self::assertContains($methods[$route->callback[1]], $route->methods);
             self::assertSame(\App\Controller\Api\V1\OrderControllerV1::class, $route->callback[0]);
             self::assertContains(SecurityHeadersMiddleware::class, $route->middleware);
             self::assertContains(\App\Middleware\ApiAuthMiddleware::class, $route->middleware);
             self::assertNotContains(AuthMiddleware::class, $route->middleware);
             self::assertNotContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
         }
-        self::assertSame(2, $apiRoutes);
+        self::assertSame(5, $apiRoutes);
     }
 
     /**

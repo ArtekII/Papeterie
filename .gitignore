@@ -1,4 +1,5 @@
 vendor/
+.env
 app/cache/
 app/log/
 *.sqlite

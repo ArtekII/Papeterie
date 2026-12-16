@@ -93,5 +93,8 @@ $router->group('', function (Router $router) use ($guard) {
     $router->group('/api/v1', function (Router $router) {
         $router->get('/commandes', [OrderControllerV1::class, 'index']);
         $router->get('/commandes/@id:[0-9]+', [OrderControllerV1::class, 'show']);
+        $router->post('/commandes', [OrderControllerV1::class, 'store']);
+        $router->put('/commandes/@id:[0-9]+', [OrderControllerV1::class, 'update']);
+        $router->delete('/commandes/@id:[0-9]+', [OrderControllerV1::class, 'destroy']);
     }, [ApiAuthMiddleware::class]);
 }, [SecurityHeadersMiddleware::class]);
