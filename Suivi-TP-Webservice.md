@@ -19,8 +19,8 @@
 | 2 | Première route API v1 | Fait | 35 | fe2dff0 |
 | 3 | Codes HTTP et erreurs JSON | Fait | 25 | 42d2e4c |
 | 4 | POST, PUT, DELETE | Fait | 30 | e57acec |
-| 5 | Validation et format d'erreur v1 | À faire | | |
-| 6 | Pourquoi versionner (exercice) | À faire | | |
+| 5 | Validation et format d'erreur v1 | Fait | 5 | e57acec |
+| 6 | Pourquoi versionner (exercice) | À faire | |  |
 | 7 | Version 2 | À faire | | |
 | 8 | Dépréciation de la v1 | À faire | | |
 | 9 | Documentation | À faire | | |
@@ -110,9 +110,47 @@ composer check -> OK (322 tests, 3700 assertions, PHPStan sans erreur)
 
 ### Partie 5 — Validation (400)
 
+```powershell
+$url = 'http://localhost:8000/api/v1/commandes'
+$casInvalides = @(
+  '{"client_id":999999,"lines":[{"product_id":1,"quantity":1}]}',
+  '{"client_id":1,"lines":[]}',
+  '{"client_id":'
+)
+
+foreach ($corps in $casInvalides) {
+  try {
+    Invoke-RestMethod -Method Post -Uri $url `
+      -Headers $headers -ContentType 'application/json' -Body $corps
+  }
+  catch {
+    "HTTP $([int]$_.Exception.Response.StatusCode)"
+  }
+}
 ```
-(commande + réponse)
+
+```json
+{"erreur":"La commande doit contenir entre 1 et 100 lignes."}
 ```
+
+```powershell
+$commande = Invoke-RestMethod -Method Post -Uri $url `
+  -Headers $headers -ContentType 'application/json' `
+  -Body '{"client_id":1,"lines":[{"product_id":1,"quantity":2}]}'
+
+'{"lines":[{"product_id":1,"quantity":-5}]}' |
+  curl.exe -i -X PUT "$url/$($commande.id)" `
+    -H "Authorization: $($headers.Authorization)" `
+    -H "Content-Type: application/json" --data-binary '@-'
+```
+
+Réponse constatée :
+
+```
+HTTP/1.1 400 Bad Request
+{"erreur":"Ligne 1 : la quantité doit être un entier entre 1 et 1 000 000."}
+```
+
 
 ### Partie 7 — Liste v2 avec pagination et filtre
 
@@ -188,6 +226,8 @@ Les mêmes commandes actives, le même ordre et les mêmes noms de client/auteur
 | 2 | Un middleware qui renvoie `false` déclenche ensuite le `halt(403, 'Forbidden')` de Flight, ce qui écraserait le corps JSON d'erreur. | `ApiAuthMiddleware` appelle directement `jsonHalt()` avec le statut voulu, puis retourne `false` pour arrêter la chaîne. |
 | 2 | Les variables d'environnement réelles ne sont pas copiées dans `$_ENV` quand aucun `.env` n'existe (selon `variables_order`). | Test curl lancé avec `php -d variables_order=EGPCS` ; en usage normal, renseigner `API_TOKEN` dans `.env`. |
 | 3 | Le sujet propose `str_starts_with()` et une classe `Reponse` statique avec `Flight::json()`. | Préférence pour `strpos(...) === 0` (portable) et `ApiResponder` injecté ; les maps `notFound`/`methodNotFound` restent dans `services.php` avec `$app->map()`. |
+| 5 | PowerShell affichait le statut HTTP sans le corps JSON ; `ErrorDetails.Message` restait vide. | Utilisation de `curl.exe -i` avec le JSON envoyé sur l'entrée standard (`--data-binary '@-'`) pour afficher le statut et le corps. |
+| 5 | Le PUT de validation visait une commande déjà archivée et renvoyait `404`. | Création d'un nouveau brouillon avant le PUT invalide ; le test renvoie alors `400` avec le message attendu. |
 | | | |
 
 ---
@@ -202,7 +242,8 @@ L'IA est autorisée. Notez chaque usage significatif.
 | 1 | OpenCode (IA) | Extraire la requête SQL de l'historique des statuts vers `OrderStatusHistory` avec ActiveRecord et ajouter un test SQLite. | Adaptée : utilisation de `select()`, `join()`, `eq()`, `order()` et `findAll()` au lieu d'un `CommandeModel` statique générique. | `vendor/bin/phpunit tests/Unit/OrderStatusHistoryTest.php`, `composer check`, relecture de `app/views/orders/show.twig`. |
 | 2 | OpenCode (IA) | Ajouter les routes `/api/v1/commandes`, le middleware Bearer, le presenter v1 et les tests. | Adaptée : `Flight::group()/Flight::json()` remplacés par `$router->group()` et `$app->json()` ; `show(string $id)` pour respecter le passage des paramètres par Flight. | `composer check` (281 tests), curl 401/200 sur un serveur local. |
 | 3 | OpenCode (IA) | Centraliser les erreurs JSON et traiter 404/405/500 sous `/api`. | Adaptée : `api/Reponse.php` devenu `ApiResponder` injecté ; `ApiErrorHandler` testable séparément au lieu de fermetures `Flight::map()` dans les contrôleurs. | `composer check` (286 tests), curl 404/405 sur un serveur local. |
-| 4 | Codex (IA) | Ajouter POST, PUT et DELETE en réutilisant les services métier et permissions de Papeterie. | Adaptée au schéma : `client_id`/`lines`, auteur configuré par `API_USER_ID`, montants calculés et suppression douce. | Tests des écritures, permissions et erreurs ; `composer check` (322 tests), curl 201/200/204/404/401 sur une base temporaire. |
+| 4 | Codex (IA) | Ajouter POST, PUT et DELETE en réutilisant les services métier et permissions de Papeterie. | Adaptée au schéma : `client_id`/`lines`, auteur configuré par `API_USER_ID`, montants calculés et suppression douce. | Tests des écritures, permissions et erreurs, curl 201/200/204/404/401 sur une base temporaire. |
+| 5 | Codex (IA) | Vérifier la validation partagée | Adaptée à PowerShell : affichage du JSON avec `curl.exe` lorsque `ErrorDetails.Message` est vide ; réutilisation de la validation déjà implémentée en partie 4. | Tests manuels POST/PUT avec réponses `400` |
 | | | | | |
 | | | | | |
 
@@ -216,8 +257,8 @@ Le sujet propose `Flight::json()` et une arborescence `app/api/`, `app/models/`.
 
 | Membre | Parties principalement réalisées | Parties relues ou testées pour l'autre |
 |--------|----------------------------------|----------------------------------------|
-| | | |
-| | | |
+| 4026 | Partie 0 - 3 | Partie 0, 2,3 |
+| 4248 | Partie 4 -  | |
 
 ---
 
