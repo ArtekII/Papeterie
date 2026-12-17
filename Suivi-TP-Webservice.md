@@ -1,6 +1,6 @@
 # Suivi — TP Webservices REST avec versions
 
-**Binôme** : ………………………………………………
+**Binôme** : ArtekII ETU004248, nyaina30 ETU004026
 **Classe / promotion** : Groupe B P18
 **Dépôt Git** : https://github.com/ArtekII/Papeterie.git
 **Branche** : `etape-1-webservice` · **Tag initial** : `v0`
@@ -23,8 +23,8 @@
 | 6 | Pourquoi versionner (exercice) | Fait | 10 | 071e539 |
 | 7 | Version 2 | Fait | 35 | 00ecb71 |
 | 8 | Dépréciation de la v1 | Fait | 25 | b71710b |
-| 9 | Documentation | À faire | 3 | 41ba374 |
-| 10 | Facultatif | À faire | | |
+| 9 | Documentation | Fait | 3 | 41ba374 |
+| 10 | Facultatif | Non traité (facultatif) | | |
 
 ---
 
@@ -213,7 +213,7 @@ curl.exe -i -H "Authorization: Bearer $token" `
 |---|------------|-----------------------|--------------------------|
 | 1 | Ajouter le champ `email` | **Compatible** | Les champs existants restent disponibles, les clients peuvent ignorer le nouveau champ |
 | 2 | Renommer `date_cmd` en `date_commande` | **Cassant** | Les clients qui lisent `date_cmd` ne le trouvent plus |
-| 3 | Passer `montant` à un objet `{valeur, devise}` | **Cassant** | Les clients attendent un nombre et recoi mainetant un objet |
+| 3 | Passer `montant` à un objet `{valeur, devise}` | **Cassant** | Les clients attendent un nombre et reçoivent maintenant un objet |
 | 4 | Ajouter le paramètre facultatif `?statut=` | **Compatible** | Sans ce parametre, le comportement reste identique |
 | 5 | Entourer la liste d'un objet `{ "data": [...] }` | **Cassant** | Les clients attendent directement un tableau a la racine |
 | 6 | Renvoyer 404 au lieu d'une liste vide | **Cassant** | Une lecture auparavant reussie est desormais traitee comme une erreur |
@@ -322,6 +322,4 @@ Le sujet propose `Flight::json()` et une arborescence `app/api/`, `app/models/`.
 
 **Une chose à améliorer dans votre API si vous aviez deux heures de plus :**
 
-
-
-
+Remplacer le jeton Bearer unique par un jeton par client, révocable et lié à son propre utilisateur.
