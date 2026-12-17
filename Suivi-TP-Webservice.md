@@ -22,7 +22,7 @@
 | 5 | Validation et format d'erreur v1 | Fait | 5 | e57acec |
 | 6 | Pourquoi versionner (exercice) | Fait | 10 | 071e539 |
 | 7 | Version 2 | Fait | 35 | 00ecb71 |
-| 8 | Dépréciation de la v1 | Fait | 25 |  |
+| 8 | Dépréciation de la v1 | Fait | 25 | b71710b |
 | 9 | Documentation | À faire | | |
 | 10 | Facultatif | À faire | | |
 
