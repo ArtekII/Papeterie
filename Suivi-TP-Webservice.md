@@ -23,7 +23,7 @@
 | 6 | Pourquoi versionner (exercice) | Fait | 10 | 071e539 |
 | 7 | Version 2 | Fait | 35 | 00ecb71 |
 | 8 | Dépréciation de la v1 | Fait | 25 | b71710b |
-| 9 | Documentation | À faire | | |
+| 9 | Documentation | À faire | 3 | 41ba374 |
 | 10 | Facultatif | À faire | | |
 
 ---
@@ -308,7 +308,7 @@ Le sujet propose `Flight::json()` et une arborescence `app/api/`, `app/models/`.
 | Membre | Parties principalement réalisées | Parties relues ou testées pour l'autre |
 |--------|----------------------------------|----------------------------------------|
 | 4026 | Partie 0 - 3 | Partie 0, 2,3 |
-| 4248 | Partie 4 -  | |
+| 4248 | Partie 4 - 9 | |
 
 ---
 
@@ -316,12 +316,12 @@ Le sujet propose `Flight::json()` et une arborescence `app/api/`, `app/models/`.
 
 **Trois notions retenues :**
 
-1. …
-2. …
-3. …
+1. Partage des modeles et validations pour eviter de dupliquer le SQL
+2. Utilisation des verbes HTTP et bon code status
+3. Versionner les réponses avec des présentateurs et des tests de non-régression permet d'ajouter une v2 sans casser les clients de la v1.
 
 **Une chose à améliorer dans votre API si vous aviez deux heures de plus :**
 
-…
+
 
 
