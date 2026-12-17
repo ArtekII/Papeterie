@@ -29,6 +29,9 @@ class RoutesTest extends TestCase
         $orderRoutes = 0;
         foreach ($router->getRoutes() as $route) {
             self::assertContains(SecurityHeadersMiddleware::class, $route->middleware);
+            if (strpos($route->pattern, '/api/v1/') !== 0) {
+                self::assertNotContains(\App\Middleware\DeprecationMiddleware::class, $route->middleware);
+            }
             if (strpos($route->pattern, '/clients') === 0) {
                 $clientRoutes++;
                 self::assertContains(AuthMiddleware::class, $route->middleware);
@@ -116,6 +119,15 @@ class RoutesTest extends TestCase
             self::assertSame($controller, $route->callback[0]);
             self::assertContains(SecurityHeadersMiddleware::class, $route->middleware);
             self::assertContains($middleware, $route->middleware);
+            if ($version === 'v1') {
+                self::assertContains(\App\Middleware\DeprecationMiddleware::class, $route->middleware);
+                self::assertLessThan(
+                    array_search($middleware, $route->middleware, true),
+                    array_search(\App\Middleware\DeprecationMiddleware::class, $route->middleware, true)
+                );
+            } else {
+                self::assertNotContains(\App\Middleware\DeprecationMiddleware::class, $route->middleware);
+            }
             self::assertNotContains(AuthMiddleware::class, $route->middleware);
             self::assertNotContains(\App\Middleware\CsrfMiddleware::class, $route->middleware);
         }

@@ -22,7 +22,7 @@
 | 5 | Validation et format d'erreur v1 | Fait | 5 | e57acec |
 | 6 | Pourquoi versionner (exercice) | Fait | 10 | 071e539 |
 | 7 | Version 2 | Fait | 35 | 00ecb71 |
-| 8 | Dépréciation de la v1 | À faire | | |
+| 8 | Dépréciation de la v1 | Fait | 25 |  |
 | 9 | Documentation | À faire | | |
 | 10 | Facultatif | À faire | | |
 
@@ -154,12 +154,6 @@ HTTP/1.1 400 Bad Request
 
 ### Partie 7 — Liste v2 avec pagination et filtre
 
-La v2 est disponible sous `/api/v2/commandes` pour les cinq routes. Elle
-réutilise `Order::activePage()`, `countActive()` et `activeById()`, déjà
-présents, ainsi que `OrderCreator` et `ArchiveManager`. Les présentateurs
-et répondeurs adaptent les sorties. Les statuts de Papeterie sont `draft`,
-`validated`, `delivered`, `cancelled`.
-
 Vérification HTTP sur des bases temporaires :
 
 ```powershell
@@ -181,22 +175,35 @@ curl -i -H "Authorization: Bearer $API_TOKEN" \
   "$API_TEST_URL/api/v2/commandes?page=1&limite=5&statut=validated"
 ```
 
-Sur la fixture : `200`, `Content-Type: application/json`, une commande sous
-`data`, `montant: {"valeur":800,"devise":"MGA"}`, `date_commande` et
-`meta: {"page":1,"limite":5,"total":1}`. Un POST invalide renvoie `400`
-avec `erreur.code: "VALIDATION"` et `erreur.champs["lines.0.quantity"]`.
-L'authentification et les erreurs de route/verbe utilisent aussi le format v2.
 
-Les références v1 ont été enregistrées avant les changements de code, puis
-comparées avec `diff`. Les dates des fixtures sont figées et les écritures
-de test ne touchent pas les commandes habituelles. Les scripts et références
-sont dans `tests/v1.sh`, `tests/v2.sh` et `tests/Api/`.
 
 ### Partie 8 — En-têtes de dépréciation sur la v1
 
+```powershell
+$token = Read-Host 'Ton API_TOKEN'
+curl.exe -i -H "Authorization: Bearer $token" `
+  http://localhost:8000/api/v1/commandes
 ```
-(commande + en-têtes reçus)
+
 ```
+HTTP/1.1 200 OK
+Deprecation: true
+Sunset: Wed, 30 Jun 2027 23:59:59 GMT
+Link: </api/v2/commandes>; rel="successor-version"
+Content-Type: application/json
+```
+
+```powershell
+curl.exe -i -H "Authorization: Bearer $token" `
+  http://localhost:8000/api/v2/commandes
+# HTTP 200, Content-Type: application/json, aucun des trois en-têtes de dépréciation
+
+curl.exe -i -H "Authorization: Bearer $token" `
+  http://localhost:8000/api/v9/commandes
+# HTTP 404, Content-Type: application/json
+# {"erreur":"Route introuvable"}
+```
+
 
 ---
 
@@ -286,6 +293,7 @@ L'IA est autorisée. Notez chaque usage significatif.
 | 4 | Codex (IA) | Ajouter POST, PUT et DELETE en réutilisant les services métier et permissions de Papeterie. | Adaptée au schéma : `client_id`/`lines`, auteur configuré par `API_USER_ID`, montants calculés et suppression douce. | Tests des écritures, permissions et erreurs, curl 201/200/204/404/401 sur une base temporaire. |
 | 5 | Codex (IA) | Vérifier la validation partagée | Adaptée à PowerShell : affichage du JSON avec `curl.exe` lorsque `ErrorDetails.Message` est vide ; réutilisation de la validation déjà implémentée en partie 4. | Tests manuels POST/PUT avec réponses `400` |
 | 7 | Codex (IA) | Ajouter la v2 et vérifier la non-régression de la v1. | Adaptée aux modèles existants, aux statuts de Papeterie et à l'injection de dépendances ; scripts HTTP isolés utilisables depuis PowerShell. |  `composer check`, comparaison exacte de huit réponses v1. |
+| 8 | Codex (IA) | Verifier le middleware de dépréciation et compléter les preuves dans le suivi. | Adaptée au dépôt : `Engine` et `Config` injectés, middleware limité au groupe v1, lien de remplacement compatible avec un sous-dossier. | comparaison des réponses v1, en-têtes confirmés manuellement, vérification HTTP de la v2 et de `/api/v9/commandes`. |
 | | | | | |
 | | | | | |
 

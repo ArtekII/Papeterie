@@ -23,6 +23,7 @@ use App\Middleware\ApiAuthMiddleware;
 use App\Middleware\ApiAuthMiddlewareV2;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
+use App\Middleware\DeprecationMiddleware;
 use App\Middleware\PermissionMiddleware;
 use App\Middleware\SecurityHeadersMiddleware;
 use flight\net\Router;
@@ -98,7 +99,7 @@ $router->group('', function (Router $router) use ($guard) {
         $router->post('/commandes', [OrderControllerV1::class, 'store']);
         $router->put('/commandes/@id:[0-9]+', [OrderControllerV1::class, 'update']);
         $router->delete('/commandes/@id:[0-9]+', [OrderControllerV1::class, 'destroy']);
-    }, [ApiAuthMiddleware::class]);
+    }, [DeprecationMiddleware::class, ApiAuthMiddleware::class]);
 
     $router->group('/api/v2', function (Router $router) {
         $router->get('/commandes', [OrderControllerV2::class, 'index']);

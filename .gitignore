@@ -11,6 +11,7 @@ tests/*
 tests/Unit/*
 !tests/Unit/ApiAuthMiddlewareTest.php
 !tests/Unit/ApiErrorHandlerTest.php
+!tests/Unit/DeprecationMiddlewareTest.php
 !tests/Unit/FormValidationTest.php
 !tests/Unit/OrderControllerTest.php
 !tests/Unit/OrderControllerV1Test.php
